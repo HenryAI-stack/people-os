@@ -26,7 +26,7 @@ import { CENTERS, getCenter, centerHoursForMonth, SCHEDULE_TEAM, scheduleMembers
 import { getDaysInMonth } from '../src/lib/holidays.js'
 import {
   buildScheduleWorkbook, dayCode,
-  FILL_SHIFT, FILL_HOLIDAY, FILL_DAYOFF, EMPLOYEE_COLORS, LEAVE_LEGEND,
+  FILL_SHIFT, FILL_HOLIDAY, FILL_DAYOFF, EMPLOYEE_COLORS, LEAVE_LEGEND, NOSHOW_LEGEND,
 } from '../src/lib/scheduleExcel.js'
 
 const {
@@ -124,7 +124,7 @@ function drawCenterPage(doc, center, people, days, monthLabel, assignmentMap) {
   y += 22
 
   // Legend
-  const legend = [['S', FILL_SHIFT, `Shift ${hours.mixed ? '(hours above)' : hours.label}`], ['D', FILL_DAYOFF, 'Day Off'], ['H', FILL_HOLIDAY, 'Holiday'], LEAVE_LEGEND]
+  const legend = [['S', FILL_SHIFT, `Shift ${hours.mixed ? '(hours above)' : hours.label}`], ['D', FILL_DAYOFF, 'Day Off'], ['H', FILL_HOLIDAY, 'Holiday'], LEAVE_LEGEND, NOSHOW_LEGEND]
   let lx = marginX
   doc.fontSize(8)
   for (const [code, argb, label] of legend) {

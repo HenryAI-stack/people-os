@@ -3,6 +3,12 @@ import { isBirthdayOn } from './birthdays.js'
 import { isWinterTime } from './worldClock.js'
 import { leaveMap, leaveOn } from './leave.js'
 
+/**
+ * True when an assignment was actually worked: not removed (`cleared`) and not a no-show (`noShow`:
+ * scheduled, but the person didn't turn up). Use this wherever shifts are counted as worked.
+ */
+export const isWorked = (a) => !!a && !a.cleared && !a.noShow
+
 // `hours` are local to each center's own `tz` (used by onDuty.js for the Dashboard's 24/7 view).
 // `winterHours` (Warsaw only) apply while that zone is on winter time: Poland is the only one of
 // the three that changes clocks, so Warsaw starts an hour earlier in winter to keep the
@@ -180,7 +186,7 @@ function leaveAt(person, dates, center) {
 /**
  * Everyone's work history per center from every saved schedule *before* `beforeMonth` ('YYYY-MM').
  * Counts what's actually in the saved schedules (manual swaps/moves/removals included, cleared
- * shifts excluded); weekend/holiday come from the date and the center's country, not stored flags.
+ * shifts and no-shows excluded — a no-show isn't a worked day, so it becomes owed time); weekend/holiday come from the date and the center's country, not stored flags.
  * Leave (`people[].leave`, see leave.js) counts as worked: credited days = shifts + leave weekdays,
  * and the weekend/holiday share expected of someone shrinks with the days they were away.
  * Each center is compared only with itself: per month, a person's credited days and weekend/holiday
@@ -206,7 +212,7 @@ export function computeWorkHistory(schedules, beforeMonth, people = []) {
     const month = {} // centerId → personId → { days, special, holidays, lastSpecial }
     for (const a of s.assignments || []) {
       const center = centerById(a.center)
-      if (a.cleared || !center || !a.personId) continue
+      if (!isWorked(a) || !center || !a.personId) continue
       const r = ((month[center.id] ||= {})[a.personId] ||= { days: 0, special: 0, holidays: 0, lastSpecial: '' })
       r.days++
       if (isSpecialDay(a.date, center)) {
@@ -389,7 +395,7 @@ export function generateSchedule(yearMonth, people, fairness = {}, prevAssignmen
     const wk = (personId, dateStr) => `${personId}|${weekStart(dateStr)}`
     const inPool = new Set(pool.map((p) => p.id))
     for (const a of prevAssignments) {
-      if (a.cleared || !inPool.has(a.personId)) continue
+      if (!isWorked(a) || !inPool.has(a.personId)) continue
       weekCount[wk(a.personId, a.date)] = (weekCount[wk(a.personId, a.date)] || 0) + 1
       if (a.center === center.id) {
         if (a.date > lastWorked[a.personId]) lastWorked[a.personId] = a.date
@@ -410,7 +416,7 @@ export function generateSchedule(yearMonth, people, fairness = {}, prevAssignmen
         if (!earlier.has(sch.month) || seenMonths.has(sch.month)) continue
         seenMonths.add(sch.month)
         for (const a of sch.assignments || []) {
-          if (!a.cleared && a.center === center.id && a.personId in qUsed && isSpecialDay(a.date, center)) qUsed[a.personId]++
+          if (isWorked(a) && a.center === center.id && a.personId in qUsed && isSpecialDay(a.date, center)) qUsed[a.personId]++
         }
       }
     }

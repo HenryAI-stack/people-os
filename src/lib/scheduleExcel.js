@@ -1,4 +1,4 @@
-import { CENTERS, getCenter, centerHoursForMonth } from './scheduleGenerator.js'
+import { CENTERS, getCenter, centerHoursForMonth, isWorked } from './scheduleGenerator.js'
 import { leaveOn, leaveType } from './leave.js'
 import { getDaysInMonth, getHoliday } from './holidays.js'
 
@@ -13,6 +13,8 @@ export const FILL_HOLIDAY = 'FFF3C7C2' // light --bad tint — public holiday, n
 export const FILL_DAYOFF  = 'FFEDEFF2' // neutral — day off, not on shift
 export const FILL_LEAVE   = 'FFD5EDDA' // light green — vacation / sick / other leave (leave.js)
 export const LEAVE_LEGEND = ['V', FILL_LEAVE, 'Vacation · SL Sick · L Other leave']
+export const FILL_NOSHOW  = 'FFE88A8A' // stronger red than a holiday — scheduled, didn't turn up
+export const NOSHOW_LEGEND = ['NS', FILL_NOSHOW, 'No-show']
 const HEADER_FILL  = 'FF497A7C'
 const TITLE_COLOR  = 'FF1F2937'
 
@@ -36,6 +38,7 @@ function thinBorder(color = 'FFFFFFFF') {
 /**
  * One [code, fill] per person per day:
  * - 'S' (on shift) when they have a non-cleared assignment that date/center
+ * - 'NS' (no-show) when that assignment is marked `noShow` (scheduled, didn't turn up)
  * - 'H' (holiday) when it's a public holiday for that center's country and
  *   they aren't on shift
  * - 'V' / 'SL' / 'L' (vacation / sick / other leave, from `person.leave`) when not on shift
@@ -43,9 +46,10 @@ function thinBorder(color = 'FFFFFFFF') {
  * `person` is optional; without it leave isn't shown.
  */
 export function dayCode(dateStr, center, personId, assignmentMap, person = null) {
-  const onShift = (assignmentMap[`${dateStr}|${center.id}`] || [])
-    .some((a) => a.personId === personId && !a.cleared)
-  if (onShift) return ['S', FILL_SHIFT]
+  const mine = (assignmentMap[`${dateStr}|${center.id}`] || [])
+    .filter((a) => a.personId === personId && !a.cleared)
+  if (mine.some(isWorked)) return ['S', FILL_SHIFT]
+  if (mine.length) return ['NS', FILL_NOSHOW]
   const leave = person && leaveOn(person, dateStr)
   if (leave) return [leaveType(leave.type).code, FILL_LEAVE]
   if (getHoliday(dateStr, center.country)) return ['H', FILL_HOLIDAY]
@@ -58,6 +62,7 @@ function addLegend(sheet, row, hours) {
     ['D', FILL_DAYOFF,  'Day Off'],
     ['H', FILL_HOLIDAY, 'Holiday'],
     LEAVE_LEGEND,
+    NOSHOW_LEGEND,
   ]
   let col = 2 // B
   for (const [code, argb, label] of items) {
@@ -232,14 +237,14 @@ const OT_RED   = 'FFC00000' // template's title/header fill
 const OT_ROW   = 'FFFFF2CC' // template's data-row fill
 const OT_FONT  = 'Calibri'
 
-/** Pure: per center, the non-cleared shifts on that center's national holidays this month,
+/** Pure: per center, the worked shifts (not cleared, not a no-show) on that center's national holidays this month,
  * filled from the person's profile (personalNumber, name). Date-sorted, then name. */
 export function holidayOvertimeRows(month, schedule, allPeople) {
   const byId = new Map((allPeople || []).map((p) => [p.id, p]))
   const out = {}
   for (const center of CENTERS) out[center.id] = []
   for (const a of schedule?.assignments || []) {
-    if (a.cleared || !a.personId || !a.date?.startsWith(month)) continue
+    if (!isWorked(a) || !a.personId || !a.date?.startsWith(month)) continue
     const center = CENTERS.find((c) => c.id === a.center)
     if (!center) continue
     const holiday = getHoliday(a.date, center.country)

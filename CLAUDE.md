@@ -593,6 +593,21 @@ Browser (React SPA)
   wins over leave there. Leave is read live from the person, not snapshotted on the schedule, so
   editing old leave changes past history too (intended: it should reflect the truth). The person's
   `status: 'leave'` is unrelated and still just means "on long leave" (unticked by default).
+- **No-show (`WorkSchedule.jsx`)**: someone scheduled who didn't turn up. Stored on the *assignment*
+  (`noShow: true`), not on the person like leave, because it's about one planned shift and must not
+  count as worked (unlike sick days). `ShiftModal`'s "🚷 No-show" button (next to Vacation / Sick
+  leave) calls the page's `setNoShow()`; the chip stays on the calendar (`.ws-chip-noshow`: red dashed
+  border, name struck through, 🚷, not draggable, ↩ undoes it), and the modal shows a note with
+  "↩ Undo no-show". A replacement is recorded by assigning someone with "+" on that day. Removing the
+  shift (✕/Remove), marking leave or swapping resets `noShow`. **Counting:** `scheduleGenerator.js`'s
+  `isWorked(a)` (`!cleared && !noShow`) is the one test for "worked". It's used by `computeWorkHistory`
+  (so a no-show becomes owed time, made up in later months), the generator's previous-month seeding
+  (40h week, rest rule) and Bangalore's quarter overtime, the page's hours/week rows, stat chips
+  (`🚷N`), the coverage-gap banner (a day whose only person didn't show is a gap), Overview, Employee stats
+  ("🚷 No-shows" row + dates; not credited), the Dashboard's on-duty view (`onDuty.js`), the holiday
+  overtime export (no pay for a no-show) and `dayCode()` → **NS** (`FILL_NOSHOW`, `NOSHOW_LEGEND`) in
+  Excel and the emailed PDF. Deliberately unchanged: the SharePoint On-duty calendar (it shows the
+  plan) and the swap/assign dropdown (a no-show is still "already on this day").
 - **Who's on the schedule ("Select employees")**: "✦ Generate schedule"/"↻ Regenerate Schedule" no longer
   just confirms; it opens `SchedulePeopleModal` (`WorkSchedule.jsx`, a `DraggableModal`) listing every
   direct report at a support center (`getCenter(p)` non-null), grouped by center with a checkbox each,

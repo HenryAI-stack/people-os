@@ -3,7 +3,7 @@ import { directReportsStore, schedulesStore } from '../lib/dataStore'
 import { Avatar } from './DirectReports.jsx'
 import { CENTERS, getCenter, generateSchedule, computeWorkHistory, weekStart, SHIFT_HOURS, MAX_WEEKLY_HOURS, centerHours, centerHoursForMonth,
   SCHEDULE_TEAM, scheduleMembers, defaultScheduleSelection, STANDARD_DAYS, regularWeek, nominalDays,
-  OVERTIME_RULES, quarterMonths, quarterLabel } from '../lib/scheduleGenerator.js'
+  OVERTIME_RULES, quarterMonths, quarterLabel, isWorked } from '../lib/scheduleGenerator.js'
 import { downloadScheduleExcel, buildScheduleExcelFile, scheduleFileName, downloadOvertimeExcel } from '../lib/scheduleExcel.js'
 import { uploadFileToSharePoint, checkMembersAccess, findSharePointFile, syncOnDutyCalendar } from '../lib/msGraph.js'
 import { buildOnDutyEntries, calendarMarker } from '../lib/onDutyCalendar.js'
@@ -223,7 +223,7 @@ export default function WorkSchedule() {
       ...prev,
       assignments: prev.assignments.map((a) =>
         a.date === date && a.center === center && a.personId === personId
-          ? { ...a, cleared: true }
+          ? { ...a, cleared: true, noShow: false }
           : a
       ),
     }))
@@ -240,6 +240,19 @@ export default function WorkSchedule() {
     }))
   }
 
+  // No-show: the person was scheduled but didn't turn up. The shift stays on the calendar (marked),
+  // but it isn't a worked day anywhere (hours, history, overtime, exports) and no leave is recorded.
+  function setNoShow(date, center, personId, noShow) {
+    setSchedule((prev) => ({
+      ...prev,
+      assignments: prev.assignments.map((a) =>
+        a.date === date && a.center === center && a.personId === personId
+          ? { ...a, noShow, cleared: false }
+          : a
+      ),
+    }))
+  }
+
   // Replace one person's shift with another person (same date + center). Any *cleared* entry the
   // replacement already had on that day is dropped, so they don't end up listed twice.
   function swapAssignment(date, center, fromId, toPerson) {
@@ -249,7 +262,7 @@ export default function WorkSchedule() {
         .filter((a) => !(a.date === date && a.center === center && a.personId === toPerson.id && a.cleared))
         .map((a) =>
           a.date === date && a.center === center && a.personId === fromId
-            ? { ...a, personId: toPerson.id, personName: toPerson.name, cleared: false }
+            ? { ...a, personId: toPerson.id, personName: toPerson.name, cleared: false, noShow: false }
             : a
         ),
     }))
@@ -497,7 +510,7 @@ export default function WorkSchedule() {
     if (!schedule) return []
     return CENTERS.filter((c) => (centerPeople[c.id] || []).length).map((c) => ({
       center: c,
-      days: days.filter((d) => !(assignmentMap[`${d}|${c.id}`] || []).some((a) => !a.cleared)),
+      days: days.filter((d) => !(assignmentMap[`${d}|${c.id}`] || []).some(isWorked)),
     })).filter((g) => g.days.length)
   }, [schedule, centerPeople, days, assignmentMap])
 
@@ -510,7 +523,7 @@ export default function WorkSchedule() {
       const c = CENTERS.find((x) => x.id === getCenter(p))
       const rule = c && OVERTIME_RULES[c.id]
       if (rule?.kind !== 'special') continue
-      const shifts = all.filter((a) => !a.cleared && a.personId === p.id && a.center === c.id
+      const shifts = all.filter((a) => isWorked(a) && a.personId === p.id && a.center === c.id
         && (isWeekend(a.date) || getHoliday(a.date, c.country))).length
       out[p.id] = { hours: shifts * SHIFT_HOURS, max: rule.maxHours, shifts }
     }
@@ -535,7 +548,8 @@ export default function WorkSchedule() {
     const s = {}
     for (const a of (schedule?.assignments || [])) {
       if (a.cleared) continue
-      if (!s[a.personId]) s[a.personId] = { total:0, weekend:0, holiday:0, weeks:{} }
+      if (!s[a.personId]) s[a.personId] = { total:0, weekend:0, holiday:0, noShows:0, weeks:{} }
+      if (a.noShow) { s[a.personId].noShows++; continue } // not worked
       s[a.personId].total++
       const w = weekStart(a.date)
       s[a.personId].weeks[w] = (s[a.personId].weeks[w] || 0) + 1
@@ -712,6 +726,7 @@ export default function WorkSchedule() {
                       +{leaveInfo.workdays[p.id]}🌴
                     </span>
                   )}
+                  {s.noShows > 0 && <span style={{ color:'var(--bad)' }} title={`${s.noShows} no-show${s.noShows === 1 ? '' : 's'} this month (not counted as worked)`}>🚷{s.noShows}</span>}
                   {s.weekend > 0 && <span style={{ color:'var(--warn)' }} title="Weekend days">🏖️{s.weekend}</span>}
                   {s.holiday > 0 && <span style={{ color:'var(--bad)' }} title="Holiday days">📅{s.holiday}</span>}
                   {bal ? (
@@ -802,6 +817,24 @@ export default function WorkSchedule() {
                             <span style={{ fontSize:10 }}>🚫 {a.personName.split(' ')[0]}</span>
                             <button className="ws-clear-btn" onClick={(e) => { e.stopPropagation(); restoreAssignment(dateStr, c.id, a.personId) }}>↩</button>
                           </div>
+                        ) : a.noShow ? (
+                          <div key={a.personId} className="ws-chip ws-chip-noshow"
+                            onClick={() => setShiftModal({ date: dateStr, center: c.id, personId: a.personId })}
+                            title={`${a.personName}: no-show — didn't turn up (not counted as worked). Click to change.`}>
+                            <Avatar photo={peopleById[a.personId]?.photo} name={a.personName} size={18} />
+                            <span className="ws-chip-name">{a.personName}</span>
+                            <div className="ws-chip-actions">
+                              <span className="ws-noshow-tag">🚷</span>
+                              <button className="ws-comment-btn"
+                                onClick={(e) => { e.stopPropagation(); openComment(dateStr, c.id, a.personId) }}
+                                title={a.comment || 'Add comment'} aria-label={a.comment ? 'Edit comment' : 'Add comment'}>
+                                <NoteIcon filled={!!a.comment} />
+                              </button>
+                              <button className="ws-clear-btn"
+                                onClick={(e) => { e.stopPropagation(); setNoShow(dateStr, c.id, a.personId, false) }}
+                                title="Undo no-show">↩</button>
+                            </div>
+                          </div>
                         ) : (
                           <div key={a.personId} className="ws-chip"
                             draggable
@@ -839,6 +872,7 @@ export default function WorkSchedule() {
                 <span className="ws-legend-item">💬 Has comment</span>
                 <span className="ws-legend-item">🎂 Birthday shift (avoided — consider swapping)</span>
                 <span className="ws-legend-item">🌴 Vacation · 🤒 Sick · 📌 Other leave (⚠️ = shift during leave)</span>
+                <span className="ws-legend-item">🚷 No-show (didn't turn up — not counted as worked)</span>
                 <span className="ws-legend-item" style={{ color:'var(--text-faint)' }}>Click a name to swap or remove · click an empty day or + to assign · drag to move</span>
               </div>
             </div>
@@ -862,6 +896,7 @@ export default function WorkSchedule() {
           }}
           onRemove={() => { clearAssignment(shiftModal.date, shiftModal.center, shiftModal.personId); setShiftModal(null) }}
           onLeave={async (type) => { const m = shiftModal; setShiftModal(null); await markLeave(m.date, m.center, m.personId, type) }}
+          onNoShow={(value) => { setNoShow(shiftModal.date, shiftModal.center, shiftModal.personId, value); setShiftModal(null) }}
         />
       )}
 
@@ -930,7 +965,7 @@ function prevDateStr(dateStr) {
 
 const daysLabel = (n) => `${n} ${n === 1 ? 'day' : 'days'} this month`
 
-function ShiftModal({ shift, center, candidates, assignments, stats, onClose, onSwap, onRemove, onLeave }) {
+function ShiftModal({ shift, center, candidates, assignments, stats, onClose, onSwap, onRemove, onLeave, onNoShow }) {
   const [toId, setToId] = useState('')
   // personId null = assign mode (empty day or "+"): no current person, no remove button.
   const current = shift.personId
@@ -948,7 +983,7 @@ function ShiftModal({ shift, center, candidates, assignments, stats, onClose, on
   const prevHoliday    = getHoliday(prev, center.country)
   const restDay = new Set(
     prevWasSunday || prevHoliday
-      ? assignments.filter((a) => a.date === prev && a.center === shift.center && !a.cleared).map((a) => a.personId)
+      ? assignments.filter((a) => a.date === prev && a.center === shift.center && isWorked(a)).map((a) => a.personId)
       : []
   )
 
@@ -970,7 +1005,9 @@ function ShiftModal({ shift, center, candidates, assignments, stats, onClose, on
         <Avatar photo={candidates.find((p) => p.id === current.personId)?.photo} name={current.personName} size={32} />
         <div>
           <div style={{ fontWeight:600, fontSize:14 }}>{current.personName}</div>
-          <div style={{ fontSize:12, color:'var(--text-faint)' }}>Currently on this shift · {daysLabel(stats[current.personId]?.total || 0)}</div>
+          <div style={{ fontSize:12, color: current.noShow ? 'var(--bad)' : 'var(--text-faint)' }}>
+            {current.noShow ? '🚷 No-show on this shift' : 'Currently on this shift'} · {daysLabel(stats[current.personId]?.total || 0)}
+          </div>
         </div>
       </div>}
 
@@ -1008,6 +1045,16 @@ function ShiftModal({ shift, center, candidates, assignments, stats, onClose, on
         )}
       </div>
 
+      {current?.noShow && (
+        <div className="ws-noshow-note">
+          <div>
+            🚷 <strong>{current.personName}</strong> didn't turn up for this shift. It isn't counted as a worked day
+            (hours, history, overtime, exports show <strong>NS</strong>). To record a replacement, assign them with <strong>+</strong> on this day.
+          </div>
+          <button type="button" className="btn ghost" style={{ fontSize:12.5 }} onClick={() => onNoShow(false)}>↩ Undo no-show</button>
+        </div>
+      )}
+
       {current && (
         <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap', marginBottom:4 }}>
           <span style={{ fontSize:12.5, color:'var(--text-dim)' }}>Not working that day?</span>
@@ -1017,6 +1064,12 @@ function ShiftModal({ shift, center, candidates, assignments, stats, onClose, on
               {LEAVE_TYPES[k].icon} {LEAVE_TYPES[k].label}
             </button>
           ))}
+          {!current.noShow && (
+            <button type="button" className="btn ghost danger" style={{ fontSize:12.5 }} onClick={() => onNoShow(true)}
+              title={`${current.personName} didn't turn up: keeps the shift on the calendar marked as a no-show. Not counted as a worked day, no leave recorded.`}>
+              🚷 No-show
+            </button>
+          )}
         </div>
       )}
 
@@ -1203,7 +1256,7 @@ function personWeekRows(person, assignments, month) {
   const mondays = [...new Set(getDaysInMonth(month).map(weekStart))]
   return mondays.map((monday) => {
     const end = plusDaysStr(monday, 6)
-    const shifts = assignments.filter((a) => !a.cleared && a.personId === person.id && a.date >= monday && a.date <= end).length
+    const shifts = assignments.filter((a) => isWorked(a) && a.personId === person.id && a.date >= monday && a.date <= end).length
     const reg = regularWeek(monday, center, person)
     const rule = OVERTIME_RULES[center.id]
     const otLimit = rule?.kind === 'aboveRegular' ? rule.maxHours : null
@@ -1327,7 +1380,7 @@ function balanceTitle(b) {
 
 /**
  * Shift counts per person from a list of assignments → { [personId]: { days, weekends, holidays } }.
- * Cleared assignments don't count. Weekend/holiday come from the date and the center's country
+ * Cleared assignments and no-shows don't count. Weekend/holiday come from the date and the center's country
  * (not the stored flags, which a drag to another day doesn't update). A shift on a holiday that
  * falls on a weekend counts only as a holiday (Wknd = weekend days that aren't a holiday), like the
  * location row's calendarDays().
@@ -1335,7 +1388,7 @@ function balanceTitle(b) {
 function countShifts(assignments) {
   const out = {}
   for (const a of assignments || []) {
-    if (a.cleared) continue
+    if (!isWorked(a)) continue
     const c = (out[a.personId] ||= { days: 0, weekends: 0, holidays: 0 })
     c.days++
     if (getHoliday(a.date, CENTERS.find((x) => x.id === a.center)?.country || '')) c.holidays++
@@ -1467,9 +1520,10 @@ function ShiftOverviewModal({ month, people, schedule, schedules, onClose }) {
  * non-holidays at their center, the days that count as worked). Pure, page-local.
  */
 function personPeriodStats(person, assignments, from, to) {
-  const c = { shifts: 0, weekends: 0, holidays: 0, vacation: 0, sick: 0, other: 0 }
+  const c = { shifts: 0, weekends: 0, holidays: 0, noShows: 0, vacation: 0, sick: 0, other: 0 }
   for (const a of assignments) {
     if (a.cleared || a.personId !== person.id || a.date < from || a.date > to) continue
+    if (a.noShow) { c.noShows++; continue } // scheduled, didn't turn up: not worked, not credited
     c.shifts++
     if (getHoliday(a.date, CENTERS.find((x) => x.id === a.center)?.country || '')) c.holidays++
     else if (isWeekend(a.date)) c.weekends++  // a holiday on a weekend counts only as a holiday
@@ -1511,6 +1565,7 @@ function EmployeeStatsModal({ person, month, schedule, weekRows = [], quarterOt 
     const all = [...past.flatMap((s) => s.assignments || []), ...(schedule?.assignments || [])]
     const prev = prevMonth(month)
     const mine = (schedule?.assignments || []).filter((a) => a.personId === person.id && !a.cleared).sort((a, b) => a.date.localeCompare(b.date))
+    const worked = mine.filter(isWorked)
     const history = center ? computeWorkHistory(schedules, month, allPeople)[center.id]?.[person.id] : null
     return {
       cols: [
@@ -1518,8 +1573,9 @@ function EmployeeStatsModal({ person, month, schedule, weekRows = [], quarterOt 
         personPeriodStats(person, all, `${month}-01`, monthEnd),
         personPeriodStats(person, all, `${year}-01-01`, monthEnd),
       ],
-      special: mine.filter((a) => isWeekend(a.date) || getHoliday(a.date, CENTERS.find((x) => x.id === a.center)?.country || '')),
+      special: worked.filter((a) => isWeekend(a.date) || getHoliday(a.date, CENTERS.find((x) => x.id === a.center)?.country || '')),
       leave: leaveList(person).filter((l) => l.from <= monthEnd && l.to >= `${month}-01`),
+      noShows: mine.filter((a) => a.noShow),
       history,
     }
   }, [schedules, schedule, person, month, allPeople])
@@ -1529,6 +1585,7 @@ function EmployeeStatsModal({ person, month, schedule, weekRows = [], quarterOt 
     ['Shifts worked', 'shifts', (n) => `${n * SHIFT_HOURS}h`],
     ['Weekend shifts', 'weekends'],
     ['National holiday shifts', 'holidays'],
+    ['🚷 No-shows', 'noShows'],
     [`${LEAVE_TYPES.vacation.icon} Vacation days`, 'vacation'],
     [`${LEAVE_TYPES.sick.icon} Sick days`, 'sick'],
     [`${LEAVE_TYPES.other.icon} Other leave`, 'other'],
@@ -1624,6 +1681,16 @@ function EmployeeStatsModal({ person, month, schedule, weekRows = [], quarterOt 
                 })}
             </span>
           </div>
+          {data.noShows.length > 0 && (
+            <div className="ws-ps-line" style={{ alignItems: 'flex-start' }}>
+              <span>No-shows</span>
+              <span className="ws-ps-tags">
+                {data.noShows.map((a) => (
+                  <span key={a.date} className="badge bad" title={a.comment || "Didn't turn up — not counted as worked"}>🚷 {fmtDate(a.date)}</span>
+                ))}
+              </span>
+            </div>
+          )}
           <div className="ws-ps-line" style={{ alignItems: 'flex-start' }}>
             <span>Leave</span>
             <span className="ws-ps-tags">
@@ -1649,7 +1716,7 @@ function EmployeeStatsModal({ person, month, schedule, weekRows = [], quarterOt 
         </div>
 
         <p className="ws-ps-note" style={{ marginTop: 12 }}>
-          Leave counts weekdays only (not weekends or holidays); credited days = shifts + leave days.
+          Leave counts weekdays only (not weekends or holidays); credited days = shifts + leave days (no-shows aren't credited).
           A holiday on a weekend counts only as a holiday shift, not as a weekend shift. Framed column = this month (unsaved edits included);
           {' '}{year} = Jan – {monthLabel(month).split(' ')[0]}.
         </p>

@@ -1,4 +1,4 @@
-import { CENTERS, centerHours } from './scheduleGenerator.js'
+import { CENTERS, centerHours, isWorked } from './scheduleGenerator.js'
 import { zonedToUtc, localDateStr } from './worldClock.js'
 
 // Turns saved work schedules into real-time shift instances so the Dashboard can show
@@ -26,7 +26,7 @@ export function getShiftTimeline(schedules, now = new Date()) {
   const byKey = {}
   for (const s of schedules || []) {
     for (const a of s.assignments || []) {
-      if (a.cleared) continue
+      if (!isWorked(a)) continue // removed, or a no-show: not on duty
       ;(byKey[`${a.date}|${a.center}`] ||= []).push({ personId: a.personId, personName: a.personName })
     }
   }
