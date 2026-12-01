@@ -30,7 +30,7 @@ const DEFAULT_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:4173',
 ]
-const DEFAULT_MODEL = 'google/gemini-2.5-flash'
+const DEFAULT_MODEL = 'google/gemini-3.6-flash'
 const MAX_TOKENS_CAP = 4000          // no PeopleOS prompt asks for more than ~1000
 const MAX_BODY_BYTES = 200_000       // a long interview's notes fit easily
 const UPSTREAM_TIMEOUT_MS = 55_000   // under vercel.json's maxDuration (60s)

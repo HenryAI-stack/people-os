@@ -159,7 +159,7 @@ Browser (React SPA)
   A `fetch()` that throws (no response) now reports "Can't reach the AI service (<host>) — may be
   blocked on this network" (or "offline"). With the proxy, 401/403 messages come from the proxy's
   body (sign-in token / account); only direct mode maps 401 to "OpenRouter API key…".
-  Model = `VITE_OPENROUTER_MODEL` or the `MODEL` default in `ai.js` (`google/gemini-2.5-flash`);
+  Model = `VITE_OPENROUTER_MODEL` or the `MODEL` default in `ai.js` (`google/gemini-3.6-flash`);
   the proxy's own `OPENROUTER_MODEL` env var overrides it server-side (no rebuild). Avoid Azure-served OpenAI slugs like
   `gpt-4o-mini` — their content filter blocks HR/review text and returns an empty 200.
   OpenRouter also retires slugs often ("No endpoints found") and the account needs credit; the

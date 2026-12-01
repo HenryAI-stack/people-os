@@ -36,7 +36,7 @@ function endpointHost() {
 // (unlike Azure-served OpenAI models) not prone to content-filter blocks
 // on HR / performance-review text. Check current slugs at
 // https://openrouter.ai/models — a stale one fails with "No endpoints found".
-export const MODEL = import.meta.env.VITE_OPENROUTER_MODEL || 'google/gemini-2.5-flash'
+export const MODEL = import.meta.env.VITE_OPENROUTER_MODEL || 'google/gemini-3.6-flash'
 
 // Shown on OpenRouter's app-rankings dashboard; harmless if it doesn't
 // match your fork's URL.
