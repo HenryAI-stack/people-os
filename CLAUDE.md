@@ -159,8 +159,13 @@ Browser (React SPA)
   A `fetch()` that throws (no response) now reports "Can't reach the AI service (<host>) — may be
   blocked on this network" (or "offline"). With the proxy, 401/403 messages come from the proxy's
   body (sign-in token / account); only direct mode maps 401 to "OpenRouter API key…".
-  Model = `VITE_OPENROUTER_MODEL` or the `MODEL` default in `ai.js` (`google/gemini-3.6-flash`);
-  the proxy's own `OPENROUTER_MODEL` env var overrides it server-side (no rebuild). Avoid Azure-served OpenAI slugs like
+  Model = `VITE_OPENROUTER_MODEL` or the `MODEL` default in `ai.js` (`google/gemini-3.5-flash-lite`);
+  the proxy's own `OPENROUTER_MODEL` env var overrides it server-side (no rebuild). **Thinking
+  tokens count against `max_tokens`** on OpenRouter: with Gemini 3.x and the prompts' tight limits
+  (60–400) the answer got cut off after one bullet (Dec 2026). So `chat()` sends
+  `reasoning: { effort: 'minimal', exclude: true }` and `max_tokens = maxTokens + REASONING_HEADROOM`
+  (1000; `maxTokens` stays the visible-answer budget); the proxy forwards a valid `reasoning.effort`
+  and defaults to `minimal` for older builds. Don't drop either when changing models. Avoid Azure-served OpenAI slugs like
   `gpt-4o-mini` — their content filter blocks HR/review text and returns an empty 200.
   OpenRouter also retires slugs often ("No endpoints found") and the account needs credit; the
   old `openrouter/free` slug + free-tier caps were why AI calls used to fail constantly.

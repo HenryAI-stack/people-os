@@ -30,7 +30,12 @@ const DEFAULT_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:4173',
 ]
-const DEFAULT_MODEL = 'google/gemini-3.6-flash'
+const DEFAULT_MODEL = 'google/gemini-3.5-flash-lite'
+// OpenRouter counts a model's thinking against max_tokens, so PeopleOS asks for
+// as little as possible. Older app builds don't send `reasoning`; they get the
+// same default here.
+const REASONING_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high'])
+const DEFAULT_REASONING_EFFORT = 'minimal'
 const MAX_TOKENS_CAP = 4000          // no PeopleOS prompt asks for more than ~1000
 const MAX_BODY_BYTES = 200_000       // a long interview's notes fit easily
 const UPSTREAM_TIMEOUT_MS = 55_000   // under vercel.json's maxDuration (60s)
@@ -117,6 +122,10 @@ export function createHandler({
       model: env.OPENROUTER_MODEL || body.model || DEFAULT_MODEL,
       max_tokens: Math.min(Number(body.max_tokens) || 400, MAX_TOKENS_CAP),
       messages: body.messages.map((m) => ({ role: m.role, content: m.content })),
+      reasoning: {
+        effort: REASONING_EFFORTS.has(body.reasoning?.effort) ? body.reasoning.effort : DEFAULT_REASONING_EFFORT,
+        exclude: true,
+      },
     }
 
     // ---- Forward ------------------------------------------------------------

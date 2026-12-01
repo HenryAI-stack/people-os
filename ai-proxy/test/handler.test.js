@@ -68,7 +68,19 @@ test('valid token forwards to OpenRouter with the server key', async () => {
   assert.equal(res.headers['access-control-allow-origin'], ORIGIN)
   assert.equal(seen.length, 1)
   assert.equal(seen[0].init.headers.Authorization, 'Bearer sk-or-secret')
-  assert.deepEqual(seen[0].body, { model: 'x/y', max_tokens: 100, messages: [{ role: 'user', content: 'Hello' }] })
+  assert.deepEqual(seen[0].body, {
+    model: 'x/y',
+    max_tokens: 100,
+    messages: [{ role: 'user', content: 'Hello' }],
+    reasoning: { effort: 'minimal', exclude: true },
+  })
+})
+
+test('reasoning effort is passed on when valid, defaulted otherwise; only effort + exclude are forwarded', async () => {
+  const a = await call({ auth: `Bearer ${await token()}`, body: { ...msg, reasoning: { effort: 'low', max_tokens: 99999 } } })
+  assert.deepEqual(a.seen[0].body.reasoning, { effort: 'low', exclude: true })
+  const b = await call({ auth: `Bearer ${await token()}`, body: { ...msg, reasoning: { effort: 'bogus' } } })
+  assert.deepEqual(b.seen[0].body.reasoning, { effort: 'minimal', exclude: true })
 })
 
 test('OPENROUTER_MODEL on the proxy overrides the app’s model; max_tokens is capped', async () => {

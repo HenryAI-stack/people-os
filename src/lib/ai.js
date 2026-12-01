@@ -36,7 +36,17 @@ function endpointHost() {
 // (unlike Azure-served OpenAI models) not prone to content-filter blocks
 // on HR / performance-review text. Check current slugs at
 // https://openrouter.ai/models — a stale one fails with "No endpoints found".
-export const MODEL = import.meta.env.VITE_OPENROUTER_MODEL || 'google/gemini-3.6-flash'
+export const MODEL = import.meta.env.VITE_OPENROUTER_MODEL || 'google/gemini-3.5-flash-lite'
+
+// Gemini 3.x models "think" before answering, and OpenRouter counts that
+// thinking against max_tokens. With the tight limits the prompts use (60–400),
+// the thinking ate most of the budget and the visible answer was cut off after
+// the first bullet. So: ask for as little thinking as the model allows, keep it
+// out of the response, and give the thinking its own headroom on top of the
+// caller's maxTokens (which stays the budget for the visible answer). Unused
+// tokens aren't billed.
+const REASONING = { effort: 'minimal', exclude: true }
+const REASONING_HEADROOM = 1000
 
 // Shown on OpenRouter's app-rankings dashboard; harmless if it doesn't
 // match your fork's URL.
@@ -79,7 +89,8 @@ export async function chat(prompt, { maxTokens = 400, timeoutMs = 30000 } = {}) 
       headers,
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: maxTokens,
+        max_tokens: maxTokens + REASONING_HEADROOM,
+        reasoning: REASONING,
         messages: [{ role: 'user', content: prompt }],
       }),
     })
@@ -127,7 +138,12 @@ export async function chat(prompt, { maxTokens = 400, timeoutMs = 30000 } = {}) 
 
   const choice = data.choices?.[0]
   const text = choice?.message?.content?.trim()
-  if (text) return text
+  if (text) {
+    if (choice.finish_reason === 'length') {
+      console.warn('[ai] Answer was cut off at the token limit — raise maxTokens or REASONING_HEADROOM.')
+    }
+    return text
+  }
 
   // 200 but no usable text — surface whatever the response says about why.
   const reason = choice?.finish_reason || choice?.native_finish_reason
