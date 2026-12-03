@@ -403,6 +403,20 @@ Browser (React SPA)
   An anniversary, birthday or holiday falling **today** gets `.row-card.is-today` (accent-tinted
   background via `color-mix`, accent border, solid accent badge) — `isToday` prop on `EventRow`,
   computed inside `HolidayRow`; never on the greyed-out past rows.
+  **Acknowledged (on request, so none gets missed):** every anniversary/birthday row has a tick box
+  (`AckCheck`, same look as the checklists' `.wf-box`; its label stops the click so the row doesn't
+  open the profile). Stored in the data repo as `event-acks.json` (`eventAcksStore`), one record per
+  occurrence with id `<kind>:<personId>:<year>` (`ackId()`; kind `anniversary`|`birthday`) — the year
+  identifies it because each happens once a year per person, and a later edit of the date keeps the
+  tick. Untick = `remove(id)`. Synced across devices like all data (not localStorage). Each column is
+  built by `eventColumn()`: every **unacknowledged** event from the last `ACK_WINDOW_DAYS` (30) stays
+  listed as `missed` (`.row-card.is-missed`, amber tint/border, amber "N days ago" badge, oldest
+  first) until ticked; the greyed "most recent" row shows only when it isn't one of those; then the
+  next 3. An acknowledged upcoming row drops its red/amber urgency badge colour. The collapsed section
+  header shows "N to acknowledge" (missed + today's unticked). Ticks are optimistic and **written one
+  at a time** through a promise queue (`ackQueue`) — each upsert/remove re-reads the file SHA, so
+  parallel writes would 409; a failed write reverts the box and shows an error, and `beforeunload`
+  warns while one is in flight.
 - **New-interview defaults**: there are two separate "log a new interview" entry points — the
   standalone `InterviewForm` in `Interviews.jsx` ("+ Log entry") and the one inside
   `PersonDetail.jsx` ("+ Add interview", used from a person's profile) — genuinely two different
@@ -925,7 +939,7 @@ src/
                        plugin fills in the precache list/version and emits dist/sw.js
   pages/
     Dashboard.jsx      Team stats, then collapsible sections: 24/7 on duty (before/now/next), follow-ups, anniversaries | birthdays (two columns,
-                       last-passed row greyed + next 3), 1:1s overdue, recent conversations (5 newest by
+                       unacknowledged recent ones + last-passed row greyed + next 3, each with an "acknowledged" tick), 1:1s overdue, recent conversations (5 newest by
                        interview `date`, not storage order; same day → latest `createdAt` first)
     DirectReports.jsx  Team roster CRUD, grouped by team; also exports `Avatar`, `ReportForm`
     PersonDetail.jsx   Per-person profile + interview history + AI follow-up topics
@@ -1004,7 +1018,8 @@ scripts/
 Data collections (each a JSON file in the **separate, private** data repo — default name
 `people-os-data` — encrypted at rest): `direct-reports.json`, `interviews.json`, `notes.json`,
 `follow-ups.json`, `schedules.json`, `accomplishments.json`, `workflows.json`,
-`workflow-runs.json`, `app-settings.json` (synced app settings; currently only the Graph token).
+`workflow-runs.json`, `app-settings.json` (synced app settings; currently only the Graph token),
+`event-acks.json` (Dashboard: acknowledged anniversaries/birthdays).
 
 ## Conventions to follow when editing
 

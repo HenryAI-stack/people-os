@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { directReportsStore, interviewsStore, notesStore, followUpsStore, schedulesStore } from '../lib/dataStore'
+import { directReportsStore, interviewsStore, notesStore, followUpsStore, schedulesStore, eventAcksStore } from '../lib/dataStore'
 import { getShiftTimeline, fmtDuration } from '../lib/onDuty.js'
 import { Avatar } from './DirectReports.jsx'
 import { urgencyLabel } from './FollowUps.jsx'
@@ -186,13 +186,56 @@ function FlagImg({ location }) {
 
 const COLUMN_HEADING = { fontSize:12.5, fontWeight:600, color:'var(--text-dim)', marginBottom:8 }
 
-// Shared row for the anniversaries/birthdays columns. `past` = the greyed-out "most recent" row.
-// Half-width columns are tight, so location shows as just the flag next to the name.
-function EventRow({ person, sub, badge, badgeCls = '', past = false, isToday = false, onClick }) {
+// ── Acknowledged anniversaries / birthdays ───────────────────────────────────
+// One record per occurrence in event-acks.json. Each event happens once a year per person, so
+// `kind:personId:year` identifies it — and editing the date afterwards doesn't lose the tick.
+// Unacknowledged events from the last ACK_WINDOW_DAYS stay listed until they're ticked.
+const ACK_WINDOW_DAYS = 30
+const ACK_LABEL = { anniversary: 'anniversary', birthday: 'birthday' }
+
+function ackId(kind, personId, date) { return `${kind}:${personId}:${date.getFullYear()}` }
+
+// One column of the events section: every unacknowledged event from the last ACK_WINDOW_DAYS
+// (`missed`, oldest first), else the most recent past one greyed out (`context`), then the next 3.
+// prevFn/nextFn return { date, daysAgo } / { date, daysUntil } or null.
+function eventColumn(kind, people, prevFn, nextFn, acks) {
+  const isAcked = (x) => acks.has(ackId(kind, x.person.id, x.occ.date))
+  const past = people.map((p) => ({ person: p, occ: prevFn(p) })).filter((x) => x.occ)
+  const missed = past
+    .filter((x) => x.occ.daysAgo <= ACK_WINDOW_DAYS && !isAcked(x))
+    .sort((a, b) => b.occ.daysAgo - a.occ.daysAgo)
+  const latest = [...past].sort((a, b) => a.occ.daysAgo - b.occ.daysAgo)[0]
+  const context = latest && !missed.includes(latest) ? latest : null
+  const upcoming = people
+    .map((p) => ({ person: p, occ: nextFn(p) }))
+    .filter((x) => x.occ)
+    .sort((a, b) => a.occ.daysUntil - b.occ.daysUntil)
+    .slice(0, 3)
+  // Still to tick: missed ones plus today's.
+  const open = missed.length + upcoming.filter((x) => x.occ.daysUntil === 0 && !isAcked(x)).length
+  return { missed, context, upcoming, isAcked, open }
+}
+
+// Same box as the checklists' .wf-box. Stops the click so ticking doesn't open the profile.
+function AckCheck({ checked, busy, label, onChange }) {
   return (
-    <div className={`row-card${isToday ? ' is-today' : ''}`} onClick={onClick} style={{ cursor:'pointer', opacity: past ? 0.5 : 1 }}
-      title={past ? 'Most recent — already passed' : isToday ? 'Today!' : undefined}>
+    <label className={`ack-check${checked ? ' checked' : ''}`} onClick={(e) => e.stopPropagation()}
+      title={checked ? 'Acknowledged — click to undo' : 'Mark as acknowledged'}>
+      <input type="checkbox" checked={checked} disabled={busy} onChange={onChange} aria-label={label} />
+      <span className="ack-box" aria-hidden="true">{checked ? '✓' : ''}</span>
+    </label>
+  )
+}
+
+// Shared row for the anniversaries/birthdays columns. `past` = the greyed-out "most recent" row,
+// `missed` = passed but not acknowledged yet. Half-width columns are tight, so location shows as
+// just the flag next to the name.
+function EventRow({ person, sub, badge, badgeCls = '', past = false, missed = false, isToday = false, ack, onClick }) {
+  return (
+    <div className={`row-card${isToday ? ' is-today' : ''}${missed ? ' is-missed' : ''}`} onClick={onClick} style={{ cursor:'pointer', opacity: past ? 0.5 : 1 }}
+      title={missed ? 'Passed — not acknowledged yet' : past ? 'Most recent — already passed' : isToday ? 'Today!' : undefined}>
       <div className="row-main" style={{ minWidth:0 }}>
+        {ack && <AckCheck {...ack} />}
         <Avatar photo={person.photo} name={person.name} size={34} />
         <div style={{ minWidth:0 }}>
           <div className="row-title">{person.name}<FlagImg location={person.location} /></div>
@@ -200,6 +243,42 @@ function EventRow({ person, sub, badge, badgeCls = '', past = false, isToday = f
         </div>
       </div>
       <span className={`badge ${badgeCls}`} style={{ flexShrink:0, whiteSpace:'nowrap' }}>{badge}</span>
+    </div>
+  )
+}
+
+function EventsColumn({ kind, heading, empty, col, loading, acks, busy, onToggle, onOpen, sub }) {
+  const ack = (x) => {
+    const id = ackId(kind, x.person.id, x.occ.date)
+    return {
+      checked: acks.has(id), busy: busy.has(id),
+      label: `Acknowledged: ${x.person.name}'s ${ACK_LABEL[kind]}, ${formatDate(x.occ.date)}`,
+      onChange: () => onToggle(kind, x.person, x.occ.date),
+    }
+  }
+  const { missed, context, upcoming } = col
+  return (
+    <div>
+      <div style={COLUMN_HEADING}>{heading}</div>
+      {!loading && missed.length === 0 && !context && upcoming.length === 0 && <div style={{ fontSize:13, color:'var(--text-faint)', padding:'12px 0' }}>{empty}</div>}
+      <div className="list">
+        {missed.map((x) => (
+          <EventRow key={`past-${x.person.id}`} person={x.person} missed ack={ack(x)} onClick={() => onOpen(x.person)}
+            sub={sub(x.occ, true)} badge={pastLabel(x.occ.daysAgo)} badgeCls="warn" />
+        ))}
+        {context && (
+          <EventRow person={context.person} past ack={ack(context)} onClick={() => onOpen(context.person)}
+            sub={sub(context.occ, true)} badge={pastLabel(context.occ.daysAgo)} />
+        )}
+        {upcoming.map((x) => {
+          const a = ack(x)
+          return (
+            <EventRow key={`next-${x.person.id}`} person={x.person} ack={a} onClick={() => onOpen(x.person)}
+              sub={sub(x.occ, false)} badge={daysLabel(x.occ.daysUntil)}
+              badgeCls={a.checked ? '' : urgencyClass(x.occ.daysUntil)} isToday={x.occ.daysUntil === 0} />
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -331,20 +410,61 @@ export default function Dashboard() {
   const [loading,    setLoading]    = useState(true)
   const [error,      setError]      = useState('')
   const [now,        setNow]        = useState(() => new Date())
+  const [acks,       setAcks]       = useState(() => new Set())   // acknowledged event ids
+  const [ackBusy,    setAckBusy]    = useState(() => new Set())   // ids with a write in flight
+  const [ackError,   setAckError]   = useState('')
+  const ackQueue = useRef(Promise.resolve())
   const navigate = useNavigate()
 
   useEffect(() => {
     ;(async () => {
       try {
-        const [r, i, n, f, s] = await Promise.all([
+        const [r, i, n, f, s, a] = await Promise.all([
           directReportsStore.list(), interviewsStore.list(),
-          notesStore.list(), followUpsStore.list(), schedulesStore.list(),
+          notesStore.list(), followUpsStore.list(), schedulesStore.list(), eventAcksStore.list(),
         ])
         setReports([...r].sort((a, b) => a.name.localeCompare(b.name))); setInterviews(i); setNotes(n); setFollowUps(f); setSchedules(s)
+        setAcks(new Set(a.map((x) => x.id)))
       } catch (e) { setError(e.message) }
       finally { setLoading(false) }
     })()
   }, [])
+
+  // Warn before closing the tab while a tick is still being saved.
+  useEffect(() => {
+    if (ackBusy.size === 0) return
+    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [ackBusy])
+
+  // Optimistic tick/untick. Writes are queued one after another: each upsert/remove re-reads the
+  // file's SHA, so two in parallel would 409. A failed write puts the box back and shows an error.
+  function toggleAck(kind, person, date) {
+    const id = ackId(kind, person.id, date)
+    const on = !acks.has(id)
+    const flip = (add) => setAcks((prev) => { const n = new Set(prev); add ? n.add(id) : n.delete(id); return n })
+    flip(on)
+    setAckBusy((prev) => new Set(prev).add(id))
+    setAckError('')
+    ackQueue.current = ackQueue.current.then(async () => {
+      try {
+        if (on) {
+          await eventAcksStore.upsert({
+            id, kind, personId: person.id, personName: person.name,
+            year: date.getFullYear(), date: todayStr(date), acknowledgedAt: new Date().toISOString(),
+          })
+        } else {
+          await eventAcksStore.remove(id)
+        }
+      } catch (e) {
+        flip(!on)
+        setAckError(`Couldn't save — ${e.message}`)
+      } finally {
+        setAckBusy((prev) => { const n = new Set(prev); n.delete(id); return n })
+      }
+    })
+  }
 
   // Re-evaluate "on duty now" every minute so shift handovers show up without a reload.
   useEffect(() => {
@@ -363,12 +483,12 @@ export default function Dashboard() {
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''))
     .slice(0, 5)
 
-  const upcomingAnniversaries = reports
-    .filter((r) => r.startDate)
-    .map((r) => ({ ...r, ann: nextAnniversary(r.startDate) }))
-    .filter((r) => r.ann !== null)
-    .sort((a, b) => a.ann.daysUntil - b.ann.daysUntil)
-    .slice(0, 3)
+  const annCol = eventColumn('anniversary', reports.filter((r) => r.startDate),
+    (r) => prevAnniversary(r.startDate), (r) => nextAnniversary(r.startDate), acks)
+  const bdayCol = eventColumn('birthday', reports.filter((r) => r.birthday),
+    (r) => lastBirthday(r.birthday), (r) => nextBirthday(r.birthday), acks)
+  const eventsOpen = annCol.open + bdayCol.open
+  const eventCol = { loading, acks, busy: ackBusy, onToggle: toggleAck, onOpen: (p) => navigate(`/direct-reports/${p.id}`) }
 
   const activeReports = reports.filter((r) => r.status === 'active')
   const overdueOneOnOnes = activeReports
@@ -376,20 +496,6 @@ export default function Dashboard() {
     .filter((r) => isOverdue(r.last))
     .sort((a, b) => (b.last ? b.last.daysAgo : Infinity) - (a.last ? a.last.daysAgo : Infinity))
     .slice(0, 5)
-
-  const upcomingBirthdays = reports
-    .filter((r) => r.birthday)
-    .map((r) => ({ ...r, bday: nextBirthday(r.birthday) }))
-    .filter((r) => r.bday !== null)
-    .sort((a, b) => a.bday.daysUntil - b.bday.daysUntil)
-    .slice(0, 3)
-
-  const mostRecent = (list, fn) => list
-    .map((r) => ({ ...r, past: fn(r) }))
-    .filter((r) => r.past)
-    .sort((a, b) => a.past.daysAgo - b.past.daysAgo)[0] || null
-  const lastAnn  = mostRecent(reports.filter((r) => r.startDate), (r) => prevAnniversary(r.startDate))
-  const lastBday = mostRecent(reports.filter((r) => r.birthday),  (r) => lastBirthday(r.birthday))
 
   const today = todayStr(now)
   const nextHolidays = upcomingHolidays(today, 6)
@@ -448,40 +554,19 @@ export default function Dashboard() {
         )
       })()}
 
-      <Section id="events" title="🎉 Anniversaries & birthdays" {...sec}>
+      <Section id="events" title="🎉 Anniversaries & birthdays" {...sec}
+        meta={collapsed.events && eventsOpen > 0 && <span className="tag-cloud-meta">{eventsOpen} to acknowledge</span>}>
+        {ackError && <div style={{ color:'var(--bad)', fontSize:13, marginBottom:10 }}>{ackError}</div>}
         <div className="grid cols-2" style={{ alignItems:'start' }}>
-          <div>
-            <div style={COLUMN_HEADING}>🎂 Anniversaries</div>
-            {!loading && !lastAnn && upcomingAnniversaries.length === 0 && <div style={{ fontSize:13, color:'var(--text-faint)', padding:'12px 0' }}>No anniversaries — add start dates to your <Link to="/direct-reports">direct reports</Link>.</div>}
-            <div className="list">
-              {lastAnn && (
-                <EventRow person={lastAnn} past onClick={() => navigate(`/direct-reports/${lastAnn.id}`)}
-                  sub={`${ordinal(lastAnn.past.years)} anniversary · ${formatDate(lastAnn.past.date)}`}
-                  badge={pastLabel(lastAnn.past.daysAgo)} />
-              )}
-              {upcomingAnniversaries.map((r) => (
-                <EventRow key={r.id} person={r} onClick={() => navigate(`/direct-reports/${r.id}`)}
-                  sub={`${ordinal(r.ann.years)} anniversary · ${formatDate(r.ann.date)}`}
-                  badge={daysLabel(r.ann.daysUntil)} badgeCls={urgencyClass(r.ann.daysUntil)} isToday={r.ann.daysUntil === 0} />
-              ))}
-            </div>
-          </div>
-          <div>
-            <div style={COLUMN_HEADING}>🎈 Birthdays</div>
-            {!loading && !lastBday && upcomingBirthdays.length === 0 && <div style={{ fontSize:13, color:'var(--text-faint)', padding:'12px 0' }}>No birthdays — add them on your <Link to="/direct-reports">direct reports</Link>.</div>}
-            <div className="list">
-              {lastBday && (
-                <EventRow person={lastBday} past onClick={() => navigate(`/direct-reports/${lastBday.id}`)}
-                  sub={`${formatDate(lastBday.past.date)}${lastBday.past.age != null ? ` · turned ${lastBday.past.age}` : ''}`}
-                  badge={pastLabel(lastBday.past.daysAgo)} />
-              )}
-              {upcomingBirthdays.map((r) => (
-                <EventRow key={r.id} person={r} onClick={() => navigate(`/direct-reports/${r.id}`)}
-                  sub={`${formatDate(r.bday.date)}${r.bday.turningAge != null ? ` · turning ${r.bday.turningAge}` : ''}`}
-                  badge={daysLabel(r.bday.daysUntil)} badgeCls={urgencyClass(r.bday.daysUntil)} isToday={r.bday.daysUntil === 0} />
-              ))}
-            </div>
-          </div>
+          <EventsColumn kind="anniversary" heading="🎂 Anniversaries" col={annCol} {...eventCol}
+            empty={<>No anniversaries — add start dates to your <Link to="/direct-reports">direct reports</Link>.</>}
+            sub={(o) => `${ordinal(o.years)} anniversary · ${formatDate(o.date)}`} />
+          <EventsColumn kind="birthday" heading="🎈 Birthdays" col={bdayCol} {...eventCol}
+            empty={<>No birthdays — add them on your <Link to="/direct-reports">direct reports</Link>.</>}
+            sub={(o, past) => {
+              const age = past ? o.age : o.turningAge
+              return `${formatDate(o.date)}${age != null ? ` · ${past ? 'turned' : 'turning'} ${age}` : ''}`
+            }} />
         </div>
       </Section>
 
