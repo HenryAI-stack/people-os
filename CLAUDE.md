@@ -671,6 +671,19 @@ Browser (React SPA)
   Schedules saved before this existed (no `memberIds`) fall back to the whole 24/7 team, as before.
   `WorkSchedule.jsx` loads all direct reports (`allPeople`) and derives `people` from that; its old
   local `TEAM_NAME` is gone, and `send-schedule-email.mjs` imports `SCHEDULE_TEAM` too.
+  **Regenerate per center (on request):** when the month already has a schedule, "↻ Regenerate
+  Schedule" first opens `RegenerateScopeModal` ("Regenerate <month>": one button per `CENTERS` entry
+  with its current shift count, the open tab marked, plus "🌍 All centers at once"); a first
+  "✦ Generate schedule" skips it and covers every center. The choice (`picker.scope`: a center id or
+  `'all'`) limits `SchedulePeopleModal` to that center's candidates (title "Select employees · Warsaw
+  · …", warning names the centers that stay) and goes to `generateFor(ids, scope)`. For one center it
+  **merges** into the on-screen schedule: other centers' assignments are kept as they are (manual
+  edits included), that center's are replaced; `balances` entries of that center replaced; other
+  centers' `memberIds`/`excludedIds` kept (schedules without `memberIds` start from
+  `scheduleMembers`' 24/7-team fallback). The generator already plans each center independently,
+  so the result there is the same as a full run. `generateFor` also drops a pending auto-save first
+  (`pendingSave`/timer), since the merged record already contains it and a later flush would write
+  the older version over the new one.
 - **Toolbar / "⚙️ Schedule Action" (`WorkSchedule.jsx`)**: once a month has a schedule, Regenerate,
   Delete, Print PDF, Export Excel and Email live in one dropdown, the page-local `ScheduleActionsMenu`
   (items "↻ Regenerate Schedule", "🗑️ Delete Schedule", "🖨️ Print PDF", "📊 Export Excel",

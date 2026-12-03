@@ -87,7 +87,8 @@ export default function WorkSchedule() {
   const [adjacent,    setAdjacent]    = useState([])    // last + next month's assignments (boundary weeks)
   const [personStats, setPersonStats] = useState(null)  // employee stats modal: { person, schedules } (schedules null = loading)
   const [overview,    setOverview]    = useState(null)  // "Overview" modal: { schedules } (null = closed, schedules null = loading)
-  const [picker,      setPicker]      = useState(null)  // "Select employees" step before generating: { initial: [ids] }
+  const [picker,      setPicker]      = useState(null)  // "Select employees" step before generating: { initial: [ids], scope }
+  const [scopePick,   setScopePick]   = useState(false) // "Regenerate which center?" step (only when a schedule exists)
   const [teamsPost,   setTeamsPost]   = useState(null)  // after an upload: { text, html, webUrl, name, replaced, access, copied }
   const [toast, setToast] = useState(null)  // { msg, href?, linkLabel?, tone?: 'warn' }
 
@@ -143,22 +144,39 @@ export default function WorkSchedule() {
   useEffect(() => { load() }, [month])
 
   // ── Auto-generate ────────────────────────────────────────────────────────
-  // Step 1: pick who's on this month's schedule (SchedulePeopleModal), preselected from this month's
-  // schedule when regenerating, else last month's (see defaultScheduleSelection).
-  async function handleGenerate() {
+  // Step 0 (regenerate only, on request): which center — one of CENTERS or 'all' (RegenerateScopeModal).
+  // A first generation always covers every center.
+  function handleGenerate() {
     setError('')
+    if (schedule) setScopePick(true)
+    else openPicker('all')
+  }
+
+  // Step 1: pick who's on this month's schedule (SchedulePeopleModal), preselected from this month's
+  // schedule when regenerating, else last month's (see defaultScheduleSelection) — limited to `scope`'s
+  // people when regenerating a single center.
+  async function openPicker(scope) {
+    setScopePick(false); setError('')
     try {
       const schedules = await schedulesStore.list()
       const ref = schedule || schedules.find((s) => s.month === prevMonth(month))
-      setPicker({ initial: defaultScheduleSelection(allPeople, ref) })
+      const initial = defaultScheduleSelection(allPeople, ref)
+        .filter((id) => scope === 'all' || getCenter(allPeople.find((p) => p.id === id) || {}) === scope)
+      setPicker({ initial, scope })
     } catch (e) { setError(e.message) }
   }
 
   // Step 2: generate for the ticked people. The choice is saved on the schedule (memberIds), and
   // the unticked ones (excludedIds) so next month starts from the same choice.
-  async function generateFor(memberIds) {
+  // scope = a center id: only that center's shifts, balances and member choice are replaced; every
+  // other center keeps its assignments exactly as they are on screen, manual changes included.
+  // (The generator plans each center on its own, so this is the same result as a full run there.)
+  async function generateFor(memberIds, scope = 'all') {
     setPicker(null)
     setGenerating(true); setError('')
+    // The merged record below is built from the on-screen schedule, so a pending auto-save is
+    // already in it; drop the timer so it can't later write the older version over this one.
+    clearTimeout(autoSaveTimer.current); pendingSave.current = null; setAutoSaved('')
     try {
       // Every saved schedule = everyone's work history (the generator only uses months before this one)
       const schedules = await schedulesStore.list()
@@ -170,14 +188,36 @@ export default function WorkSchedule() {
       // Last month's shifts let the 40h/week cap see weeks that straddle the month boundary.
       const { assignments, fairnessSnapshot, balances } =
         generateSchedule(month, members, fairness, prev?.assignments || [], schedules, allPeople)
-      const record = {
-        id:                `schedule-${month}`,
-        month,
-        assignments,
-        fairnessSnapshot,
-        balances,
-        memberIds:         members.map((p) => p.id),
-        excludedIds:       candidates.filter((p) => !chosen.has(p.id)).map((p) => p.id),
+      let record
+      if (scope === 'all' || !schedule) {
+        record = {
+          id:                `schedule-${month}`,
+          month,
+          assignments,
+          fairnessSnapshot,
+          balances,
+          memberIds:         members.map((p) => p.id),
+          excludedIds:       candidates.filter((p) => !chosen.has(p.id)).map((p) => p.id),
+        }
+      } else {
+        const inScope = (p) => !!p && getCenter(p) === scope
+        const otherIds = (ids) => (ids || []).filter((id) => !inScope(allPeople.find((p) => p.id === id)))
+        // Schedules saved before memberIds existed meant "the whole 24/7 team" (scheduleMembers).
+        const baseMembers = Array.isArray(schedule.memberIds) ? schedule.memberIds : scheduleMembers(allPeople, schedule).map((p) => p.id)
+        record = {
+          ...schedule,
+          assignments: [
+            ...schedule.assignments.filter((a) => a.center !== scope),
+            ...assignments.filter((a) => a.center === scope),
+          ],
+          balances: {
+            ...Object.fromEntries(Object.entries(schedule.balances || {}).filter(([, b]) => b?.center !== scope)),
+            ...balances,
+          },
+          fairnessSnapshot: { ...(schedule.fairnessSnapshot || {}), ...fairnessSnapshot },
+          memberIds:   [...otherIds(baseMembers), ...members.map((p) => p.id)],
+          excludedIds: [...otherIds(schedule.excludedIds), ...candidates.filter((p) => inScope(p) && !chosen.has(p.id)).map((p) => p.id)],
+        }
       }
       await schedulesStore.upsert(record)
       lastSaved.current = record
@@ -919,10 +959,17 @@ export default function WorkSchedule() {
           onClose={() => setOverview(null)} />
       )}
 
+      {scopePick && (
+        <RegenerateScopeModal month={month} schedule={schedule} activeCenter={activeCenter}
+          onPick={openPicker} onCancel={() => setScopePick(false)} />
+      )}
+
       {picker && (
-        <SchedulePeopleModal month={month} candidates={candidates} initial={picker.initial} replacing={!!schedule}
-          unplaced={allPeople.filter((p) => p.team === SCHEDULE_TEAM && !getCenter(p) && !isArchived(p))}
-          onGenerate={generateFor} onCancel={() => setPicker(null)} />
+        <SchedulePeopleModal month={month} scope={picker.scope}
+          candidates={picker.scope === 'all' ? candidates : candidates.filter((p) => getCenter(p) === picker.scope)}
+          initial={picker.initial} replacing={!!schedule}
+          unplaced={picker.scope === 'all' ? allPeople.filter((p) => p.team === SCHEDULE_TEAM && !getCenter(p) && !isArchived(p)) : []}
+          onGenerate={(ids) => generateFor(ids, picker.scope)} onCancel={() => setPicker(null)} />
       )}
 
       {teamsPost && (
@@ -1166,11 +1213,45 @@ function TeamsPostModal({ post, folder, onCopy, onClose }) {
 
 // Asked before "Upload to SharePoint" replaces a month that's already there.
 /**
+ * "Regenerate which center?" (on request): asked first when a month already has a schedule. Picking
+ * one center replaces only its shifts; "All centers" replaces the whole month, as before.
+ */
+function RegenerateScopeModal({ month, schedule, activeCenter, onPick, onCancel }) {
+  const shiftsAt = (id) => (schedule?.assignments || []).filter((a) => a.center === id && !a.cleared).length
+  return (
+    <DraggableModal title={`Regenerate ${monthLabel(month)}`} onClose={onCancel} maxWidth={460}>
+      <p style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.6, margin: '0 0 14px' }}>
+        Which OPS center should get a new schedule? Only that center's shifts are replaced, including manual
+        changes there. The other centers stay exactly as they are.
+      </p>
+      <div className="ws-scope-list">
+        {CENTERS.map((c) => (
+          <button key={c.id} type="button" className={`ws-scope-btn${c.id === activeCenter ? ' is-current' : ''}`} onClick={() => onPick(c.id)}>
+            <img className="ws-tab-flag" src={flagUrl(c.country)} alt={c.country} />
+            <span className="ws-scope-name">{c.label}</span>
+            <span className="ws-scope-meta">{shiftsAt(c.id)} shifts now</span>
+          </button>
+        ))}
+        <button type="button" className="ws-scope-btn ws-scope-all" onClick={() => onPick('all')}>
+          <span className="ws-scope-globe" aria-hidden="true">🌍</span>
+          <span className="ws-scope-name">All centers at once</span>
+          <span className="ws-scope-meta">replaces the whole month</span>
+        </button>
+      </div>
+      <div className="modal-actions">
+        <button className="btn ghost" onClick={onCancel}>Cancel</button>
+      </div>
+    </DraggableModal>
+  )
+}
+
+/**
  * "Select employees" step before generating: everyone at a support center, grouped by center, with
  * a checkbox each. 24/7 team members start ticked (see defaultScheduleSelection); people from other
  * teams or not active show that next to their name.
  */
-function SchedulePeopleModal({ month, candidates, initial, replacing, unplaced, onGenerate, onCancel }) {
+function SchedulePeopleModal({ month, scope = 'all', candidates, initial, replacing, unplaced, onGenerate, onCancel }) {
+  const scopeCenter = CENTERS.find((c) => c.id === scope)
   const monthDays = getDaysInMonth(month)
   const leaveDaysOf = (p) => {
     const c = CENTERS.find((x) => x.id === getCenter(p))
@@ -1181,7 +1262,7 @@ function SchedulePeopleModal({ month, candidates, initial, replacing, unplaced, 
   const setMany = (ids, on) => setSelected((s) => { const n = new Set(s); ids.forEach((id) => on ? n.add(id) : n.delete(id)); return n })
   const byName = (a, b) => (a.name || '').localeCompare(b.name || '')
   return (
-    <DraggableModal title={`Select employees · ${monthLabel(month)}`} onClose={onCancel} maxWidth={520}>
+    <DraggableModal title={`Select employees · ${scopeCenter ? `${scopeCenter.id} · ` : ''}${monthLabel(month)}`} onClose={onCancel} maxWidth={520}>
       <p style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.6, margin: '0 0 12px' }}>
         Tick who should be on the work schedule. Members of {SCHEDULE_TEAM} are preselected; anyone you
         untick stays unticked next month too. Vacation and sick days from their profiles are kept free.
@@ -1227,7 +1308,10 @@ function SchedulePeopleModal({ month, candidates, initial, replacing, unplaced, 
       )}
       {replacing && (
         <p style={{ fontSize: 12.5, color: 'var(--warn)', margin: '12px 0 0' }}>
-          ⚠ This replaces the existing {monthLabel(month)} schedule, including manual changes.
+          {scopeCenter
+            ? <>⚠ This replaces the {scopeCenter.id} shifts of {monthLabel(month)}, including manual changes there.{' '}
+                {CENTERS.filter((c) => c.id !== scope).map((c) => c.id).join(' and ')} stay as they are.</>
+            : <>⚠ This replaces the existing {monthLabel(month)} schedule at all centers, including manual changes.</>}
         </p>
       )}
       <div className="modal-actions">
