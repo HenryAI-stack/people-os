@@ -637,8 +637,10 @@ Browser (React SPA)
   cleared chip of someone on leave that day, and flags a shift that clashes with leave with ⚠️ on
   the chip; swap/assign options say "🌴 on leave" (still allowed). Stat chips add `+N🌴` (leave
   weekdays this month), the "Select employees" rows a `🌴 Nd` badge. Excel and the emailed PDF show
-  V / SL / L (`FILL_LEAVE`, `LEAVE_LEGEND`) via `dayCode()`'s optional 5th param `person`; a shift
-  wins over leave there. Leave is read live from the person, not snapshotted on the schedule, so
+  **every** leave type as V (`FILL_LEAVE`, `LEAVE_LEGEND` = "Vacation") via `dayCode()`'s optional 5th
+  param `person` — on request, since both files are shared with the team, sick and other leave aren't
+  told apart there (the old SL / L codes and the "SL Sick · L Other leave" legend text are gone); a
+  shift wins over leave there. Leave is read live from the person, not snapshotted on the schedule, so
   editing old leave changes past history too (intended: it should reflect the truth). The person's
   `status: 'leave'` is unrelated and still just means "on long leave" (unticked by default).
 - **No-show (`WorkSchedule.jsx`)**: someone scheduled who didn't turn up. Stored on the *assignment*
@@ -653,9 +655,11 @@ Browser (React SPA)
   (40h week, rest rule) and Bangalore's quarter overtime, the page's hours/week rows, stat chips
   (`🚷N`), the coverage-gap banner (a day whose only person didn't show is a gap), Overview, Employee stats
   ("🚷 No-shows" row + dates; not credited), the Dashboard's on-duty view (`onDuty.js`), the holiday
-  overtime export (no pay for a no-show) and `dayCode()` → **NS** (`FILL_NOSHOW`, `NOSHOW_LEGEND`) in
-  Excel and the emailed PDF. Deliberately unchanged: the SharePoint On-duty calendar (it shows the
-  plan) and the swap/assign dropdown (a no-show is still "already on this day").
+  overtime export (no pay for a no-show). Deliberately unchanged: the SharePoint On-duty calendar (it
+  shows the plan), the swap/assign dropdown (a no-show is still "already on this day"), and — on
+  request, since they're shared with the team — the Excel file and the emailed PDF: `dayCode()` shows
+  a no-show as the planned shift **S** and row 3's legend has no NS entry (the old `FILL_NOSHOW` /
+  `NOSHOW_LEGEND` are gone).
 - **Who's on the schedule ("Select employees")**: "✦ Generate schedule"/"↻ Regenerate Schedule" no longer
   just confirms; it opens `SchedulePeopleModal` (`WorkSchedule.jsx`, a `DraggableModal`) listing every
   direct report at a support center (`getCenter(p)` non-null), grouped by center with a checkbox each,
@@ -803,8 +807,9 @@ from the page-local pure `personPeriodStats(person, assignments, from, to)`: shi
   downloads when someone actually clicks "Export Excel" on `WorkSchedule.jsx`, rather than
   bloating every page's bundle. Per person per day: `'S'` (on shift — a non-cleared
   assignment exists for that date/center/person), else `'H'` (public holiday for that
-  center's country), else `'V'`/`'SL'`/`'L'` for leave (see "Vacation & sick days"), else `'D'` (day
-  off, including weekends and cleared assignments). The date
+  center's country), else `'V'` for any leave (see "Vacation & sick days"), else `'D'` (day
+  off, including weekends and cleared assignments). Row 3 is the legend: S Shift · D Day Off ·
+  H Holiday · V Vacation (`addLegend()`; the PDF draws the same items). The date
   header row (day 1, day 2, …) uses real `Date` objects with `numFmt: 'd-mmm'`, not text, so
   they render as "1-Nov" while staying genuine dates. Day columns are 7 chars wide, not the
   ~5.5 that fits just the S/D/H letter — narrower than that and Excel renders the `d-mmm`

@@ -1,5 +1,5 @@
 import { CENTERS, getCenter, centerHoursForMonth, isWorked } from './scheduleGenerator.js'
-import { leaveOn, leaveType } from './leave.js'
+import { leaveOn } from './leave.js'
 import { getDaysInMonth, getHoliday } from './holidays.js'
 
 // Fills mirror the app's own on-screen colors (--accent for an on-shift chip,
@@ -12,9 +12,9 @@ export const FILL_SHIFT   = 'FFF3D9BE' // light --accent tint — on shift this 
 export const FILL_HOLIDAY = 'FFF3C7C2' // light --bad tint — public holiday, not on shift
 export const FILL_DAYOFF  = 'FFEDEFF2' // neutral — day off, not on shift
 export const FILL_LEAVE   = 'FFD5EDDA' // light green — vacation / sick / other leave (leave.js)
-export const LEAVE_LEGEND = ['V', FILL_LEAVE, 'Vacation · SL Sick · L Other leave']
-export const FILL_NOSHOW  = 'FFE88A8A' // stronger red than a holiday — scheduled, didn't turn up
-export const NOSHOW_LEGEND = ['NS', FILL_NOSHOW, 'No-show']
+// Legend shows V only, as "Vacation" (on request: SL / L / NS are no longer explained in row 3).
+const LEAVE_CODE = 'V'
+export const LEAVE_LEGEND = [LEAVE_CODE, FILL_LEAVE, 'Vacation']
 const HEADER_FILL  = 'FF497A7C'
 const TITLE_COLOR  = 'FF1F2937'
 
@@ -36,22 +36,23 @@ function thinBorder(color = 'FFFFFFFF') {
 }
 
 /**
- * One [code, fill] per person per day:
- * - 'S' (on shift) when they have a non-cleared assignment that date/center
- * - 'NS' (no-show) when that assignment is marked `noShow` (scheduled, didn't turn up)
+ * One [code, fill] per person per day, for the Excel file and the emailed PDF (both shared with
+ * the team, so on request they don't reveal no-shows or sick leave):
+ * - 'S' (on shift) when they have a non-cleared assignment that date/center — a no-show
+ *   (`noShow`) included: the files show the plan, like the SharePoint On-duty calendar
  * - 'H' (holiday) when it's a public holiday for that center's country and
  *   they aren't on shift
- * - 'V' / 'SL' / 'L' (vacation / sick / other leave, from `person.leave`) when not on shift
+ * - 'V' for any leave from `person.leave` (vacation, sick or other) when not on shift
  * - 'D' (day off) otherwise — including weekends and cleared assignments
- * `person` is optional; without it leave isn't shown.
+ * `person` is optional; without it leave isn't shown. The app's own views still tell
+ * no-shows and the leave types apart.
  */
 export function dayCode(dateStr, center, personId, assignmentMap, person = null) {
   const mine = (assignmentMap[`${dateStr}|${center.id}`] || [])
     .filter((a) => a.personId === personId && !a.cleared)
-  if (mine.some(isWorked)) return ['S', FILL_SHIFT]
-  if (mine.length) return ['NS', FILL_NOSHOW]
+  if (mine.length) return ['S', FILL_SHIFT]
   const leave = person && leaveOn(person, dateStr)
-  if (leave) return [leaveType(leave.type).code, FILL_LEAVE]
+  if (leave) return [LEAVE_CODE, FILL_LEAVE]
   if (getHoliday(dateStr, center.country)) return ['H', FILL_HOLIDAY]
   return ['D', FILL_DAYOFF]
 }
@@ -62,7 +63,6 @@ function addLegend(sheet, row, hours) {
     ['D', FILL_DAYOFF,  'Day Off'],
     ['H', FILL_HOLIDAY, 'Holiday'],
     LEAVE_LEGEND,
-    NOSHOW_LEGEND,
   ]
   let col = 2 // B
   for (const [code, argb, label] of items) {
