@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { directReportsStore, interviewsStore, followUpsStore } from '../lib/dataStore'
-import { Avatar, ReportForm } from './DirectReports.jsx'
+import { Avatar, ReportForm, StatusBadge } from './DirectReports.jsx'
 import { urgencyLabel } from './FollowUps.jsx'
 import { getCountryCode, flagUrl } from '../lib/locationFlag.js'
 import { nextBirthday, fmtBirthdayLabel } from '../lib/birthdays.js'
@@ -9,6 +9,7 @@ import { generateTags, generateTakeaways, generateFollowUpTopics } from '../lib/
 import { chat } from '../lib/ai.js'
 import { DraggableModal } from '../components/DraggableModal.jsx'
 import { LeaveModal } from '../components/LeaveEditor.jsx'
+import { isArchived, archivedPerson, fmtArchivedAt } from '../lib/archive.js'
 
 const INTERVIEW_TYPES = {
   '1:1': '1:1', skip_level: 'Skip-level', hiring: 'Hiring interview',
@@ -106,6 +107,8 @@ export default function PersonDetail() {
   const [addingFU,       setAddingFU]       = useState(null)
   const [genSummary,     setGenSummary]     = useState(false)
   const [summaryErr,     setSummaryErr]     = useState('')
+  const [archiving,      setArchiving]      = useState(false)
+  const [archiveErr,     setArchiveErr]     = useState('')
 
   async function load() {
     setLoading(true); setError('')
@@ -149,6 +152,20 @@ export default function PersonDetail() {
     await interviewsStore.remove(confirmDel); setConfirmDel(null); load()
   }
 
+  // Archive (someone left) / restore. Only the person record changes; interviews and follow-ups stay
+  // linked and simply drop out of the active views (lib/archive.js). Re-reads the person first so a
+  // profile edit made elsewhere isn't overwritten.
+  async function handleArchive(on) {
+    if (on && !confirm(`Archive ${person.name}?\n\nUse this when someone has left the team. Their profile, interviews and follow-ups are kept and stay readable here, but they disappear from the Dashboard, the Work Schedule and every people dropdown.\n\nYou can restore them at any time from Direct Reports → 🗄️ Archive.`)) return
+    setArchiving(true); setArchiveErr('')
+    try {
+      const fresh = (await directReportsStore.list({ fresh: true })).find((p) => p.id === person.id) || person
+      const saved = await directReportsStore.upsert(archivedPerson(fresh, on))
+      setPerson(saved)
+    } catch (e) { setArchiveErr(`${on ? 'Archive' : 'Restore'} failed: ${e.message}`) }
+    finally { setArchiving(false) }
+  }
+
   async function handleGenerateSummary() {
     setGenSummary(true); setSummaryErr('')
     try {
@@ -173,7 +190,20 @@ export default function PersonDetail() {
 
   return (
     <>
-      <button className="btn ghost" onClick={() => navigate('/direct-reports')} style={{ marginBottom:20, paddingLeft:0 }}>← Direct Reports</button>
+      <button className="btn ghost" onClick={() => navigate('/direct-reports', { state: { archive: isArchived(person) } })} style={{ marginBottom:20, paddingLeft:0 }}>
+        {isArchived(person) ? '← Archive' : '← Direct Reports'}
+      </button>
+
+      {archiveErr && <div style={{ color:'var(--bad)', fontSize:13, marginBottom:16, padding:'10px 14px', background:'rgba(217,113,106,0.1)', borderRadius:8 }}>⚠️ {archiveErr}</div>}
+      {isArchived(person) && (
+        <div className="archive-banner">
+          <div>
+            <strong>🗄️ Archived{person.archivedAt ? ` on ${fmtArchivedAt(person.archivedAt)}` : ''}.</strong>{' '}
+            {person.name} is hidden from the Dashboard, the Work Schedule and all people dropdowns. Everything below is kept.
+          </div>
+          <button className="btn primary" disabled={archiving} onClick={() => handleArchive(false)}>{archiving ? 'Restoring…' : '♻️ Restore to active'}</button>
+        </div>
+      )}
 
       {/* Person header */}
       <div className="card person-header" style={{ display:'flex', alignItems:'center', gap:20, marginBottom:24 }}>
@@ -208,12 +238,15 @@ export default function PersonDetail() {
                 )}
               </div>
             )}
-            <span className={`badge ${person.status==='active'?'good':'warn'}`} style={{ alignSelf:'center' }}>{person.status}</span>
+            <StatusBadge status={person.status} style={{ alignSelf:'center' }} />
           </div>
         </div>
         <div className="profile-actions">
           <button className="btn ghost" onClick={() => setEditingProfile(true)}>Edit profile</button>
           <button className="btn ghost" onClick={() => setEditingLeave(true)} title="Vacation & sick days">🌴 Vacation</button>
+          {isArchived(person)
+            ? <button className="btn ghost" disabled={archiving} onClick={() => handleArchive(false)} title="Back to your current team, with all interviews">♻️ Restore</button>
+            : <button className="btn ghost" disabled={archiving} onClick={() => handleArchive(true)} title="Left the team? Keep everything, but hide them from lists and dropdowns">{archiving ? 'Archiving…' : '🗄️ Archive'}</button>}
         </div>
       </div>
 

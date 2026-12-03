@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { followUpsStore, directReportsStore } from '../lib/dataStore'
+import { belongsToArchived, pickablePeople, personLabel } from '../lib/archive.js'
 import { DraggableModal } from '../components/DraggableModal.jsx'
 import { syncFollowUpToOutlook, listOutlookTasks, deleteOutlookTask } from '../lib/msGraph.js'
 
@@ -135,9 +136,15 @@ export default function FollowUps() {
 
   useEffect(() => { load() }, [])
 
+  // Follow-ups of archived people (lib/archive.js) are hidden; "🗄️ Archived" shows only those.
+  const [showArchived, setShowArchived] = useState(false)
+  const ofArchived = useMemo(() => belongsToArchived(reports), [reports])
+  const archivedCount = items.filter(ofArchived).length
+  const visible = useMemo(() => items.filter((f) => ofArchived(f) === showArchived), [items, ofArchived, showArchived])
+
   const filtered = useMemo(() => {
     const today = new Date().setHours(0,0,0,0)
-    return items
+    return visible
       .filter((f) => {
         if (filter === 'open')    return !f.done
         if (filter === 'overdue') return !f.done && f.dueDate && new Date(f.dueDate) < today
@@ -150,9 +157,9 @@ export default function FollowUps() {
         if (!b.dueDate) return -1
         return new Date(a.dueDate) - new Date(b.dueDate)
       })
-  }, [items, filter])
+  }, [visible, filter])
 
-  const overdueCount = items.filter((f) => !f.done && f.dueDate && new Date(f.dueDate) < new Date().setHours(0,0,0,0)).length
+  const overdueCount = visible.filter((f) => !f.done && f.dueDate && new Date(f.dueDate) < new Date().setHours(0,0,0,0)).length
 
   async function handleSave(record) { await followUpsStore.upsert(record); setEditing(null); load() }
   async function handleDelete(id) {
@@ -186,9 +193,21 @@ export default function FollowUps() {
           <button className="btn ghost" onClick={handleSyncAll} disabled={syncingAll} title="Two-way sync: pushes local changes, pulls Outlook changes, and imports tasks created directly in Outlook">
             {syncingAll ? '⏳ Syncing…' : '🔄 Sync with Outlook'}
           </button>
+          {(archivedCount > 0 || showArchived) && (
+            <button className={`btn ${showArchived ? 'primary' : 'ghost'}`} onClick={() => setShowArchived((v) => !v)}
+              title="Follow-ups of people in the archive">🗄️ Archived ({archivedCount})</button>
+          )}
           <button className="btn primary" onClick={() => setEditing({ ...EMPTY })}>+ Add follow-up</button>
         </div>
       </div>
+      {showArchived && (
+        <div className="tag-filter-bar">
+          Showing follow-ups of archived people
+          <button type="button" className="badge tag-filter-chip" onClick={() => setShowArchived(false)} title="Back to current follow-ups">
+            🗄️ Archived <span aria-hidden="true">✕</span>
+          </button>
+        </div>
+      )}
       {error && <div style={{ color:'var(--bad)', fontSize:13, marginBottom:16, padding:'10px 14px', background:'rgba(217,113,106,0.1)', borderRadius:8 }}>⚠️ {error}</div>}
       {loading && <div className="empty-state">Loading…</div>}
       {!loading && filtered.length === 0 && (
@@ -251,7 +270,9 @@ function FollowUpForm({ initial, reports, onCancel, onSave }) {
   const [error,  setError]  = useState('')
   const isNew = !initial.id
   // Alphabetical by first name (names are stored "First Last"), case/accent-insensitive.
-  const sortedReports = [...reports].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
+  // Archived people are left out, except the one this follow-up is already linked to.
+  const sortedReports = pickablePeople(reports, initial.personId)
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
   function set(k, v) { setForm((f) => ({ ...f, [k]: v })) }
   function handlePersonChange(e) {
@@ -275,7 +296,7 @@ function FollowUpForm({ initial, reports, onCancel, onSave }) {
           <label>Person (optional)</label>
           <select value={form.personId} onChange={handlePersonChange}>
             <option value="">— Not linked to a person —</option>
-            {sortedReports.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            {sortedReports.map((r) => <option key={r.id} value={r.id}>{personLabel(r)}</option>)}
           </select>
         </div>
         <div className="modal-actions">

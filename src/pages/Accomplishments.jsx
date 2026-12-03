@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { accomplishmentsStore, directReportsStore } from '../lib/dataStore'
+import { isArchived, pickablePeople, personLabel } from '../lib/archive.js'
 import { DraggableModal } from '../components/DraggableModal.jsx'
 import { sendAccomplishmentsEmailNow, ACTIONS_URL } from '../lib/githubActions.js'
 import { chat } from '../lib/ai.js'
@@ -88,7 +89,7 @@ export default function Accomplishments() {
 
   const teamNames = useMemo(() => {
     const set = new Set()
-    reports.forEach((r) => { if (r.team?.trim()) set.add(r.team.trim()) })
+    reports.forEach((r) => { if (r.team?.trim() && !isArchived(r)) set.add(r.team.trim()) })
     return [...set].sort()
   }, [reports])
 
@@ -306,7 +307,7 @@ function AccomplishmentForm({ initial, reports, teamNames, onCancel, onSave }) {
           {form.assigneeType === 'person' ? (
             <select value={form.personId} onChange={handlePersonChange}>
               <option value="">— Select a person —</option>
-              {reports.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              {pickablePeople(reports, initial.personId).map((r) => <option key={r.id} value={r.id}>{personLabel(r)}</option>)}
             </select>
           ) : (
             <>

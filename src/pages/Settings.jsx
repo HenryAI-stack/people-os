@@ -359,7 +359,7 @@ function CopilotExportCard({ token }) {
         ))}
         <label className="check-label" style={{ marginTop: 4 }}>
           <input type="checkbox" checked={!!opts.includeInactive} onChange={(e) => update({ includeInactive: e.target.checked })} />
-          Include people who aren't active (on leave, left)
+          Include people who aren't active (on leave, left, archived)
         </label>
       </div>
 

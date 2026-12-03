@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { DraggableModal } from '../components/DraggableModal.jsx'
 import { interviewsStore, directReportsStore } from '../lib/dataStore'
+import { belongsToArchived, pickablePeople, personLabel } from '../lib/archive.js'
 import { generateTags, generateTakeaways } from '../lib/autoTags.js'
 import { splitTags, tagKey, hasTag } from '../lib/interviewTags.js'
 
@@ -313,18 +314,25 @@ export default function Interviews() {
     }, 150)
   }, [location.state, items])
 
+  // Interviews of archived people (lib/archive.js) are hidden; "🗄️ Archived" shows only those.
+  // The statistics panel still counts every interview (it's history, not a people list).
+  const [showArchived, setShowArchived] = useState(false)
+  const ofArchived = useMemo(() => belongsToArchived(reports), [reports])
+  const archivedCount = useMemo(() => items.filter(ofArchived).length, [items, ofArchived])
+
   const filtered = useMemo(() => {
     const q = query.toLowerCase()
     return items
+      .filter((i) => ofArchived(i) === showArchived)
       .filter((i) => filterType === 'all' || i.type === filterType)
       .filter((i) => !filterTag || hasTag(i, filterTag))
       .filter((i) => !q || [i.title, i.person, i.summary, i.takeaways, i.tags]
         .join(' ').toLowerCase().includes(q))
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-  }, [items, filterType, query, filterTag])
+  }, [items, filterType, query, filterTag, ofArchived, showArchived])
 
   // Reset to page 1 whenever filter/query changes
-  useEffect(() => { setPage(1) }, [filterType, query, filterTag])
+  useEffect(() => { setPage(1) }, [filterType, query, filterTag, showArchived])
 
   async function handleSave(record) {
     await interviewsStore.upsert(record)
@@ -355,8 +363,22 @@ export default function Interviews() {
           <option value="all">All types</option>
           {Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
+        {(archivedCount > 0 || showArchived) && (
+          <button className={`btn ${showArchived ? 'primary' : 'ghost'}`} onClick={() => setShowArchived((v) => !v)}
+            title="Interviews of people in the archive">🗄️ Archived ({archivedCount})</button>
+        )}
         <button className="btn primary" onClick={() => setEditing({ ...EMPTY, date: todayDate() })}>+ Log entry</button>
       </div>
+
+      {showArchived && (
+        <div className="tag-filter-bar">
+          Showing interviews of archived people
+          <button type="button" className="badge tag-filter-chip" onClick={() => setShowArchived(false)} title="Back to current interviews">
+            🗄️ Archived <span aria-hidden="true">✕</span>
+          </button>
+          <span style={{ color:'var(--text-faint)' }}>{filtered.length} found</span>
+        </div>
+      )}
 
       {filterTag && (
         <div className="tag-filter-bar">
@@ -377,7 +399,7 @@ export default function Interviews() {
       {!loading && filtered.length === 0 && (
         <div className="empty-state">
           <div className="icon">🗣️</div>
-          {filterTag || query
+          {showArchived && !filterTag && !query ? 'No interviews of archived people.' : filterTag || query
             ? `No interviews matching${filterTag ? ` tag "${filterTag}"` : ''}${filterTag && query ? ' and' : ''}${query ? ` "${query}"` : ''}.`
             : 'No entries yet. Log your first 1:1 or interview.'}
         </div>
@@ -537,6 +559,8 @@ function InterviewForm({ initial, reports, items, onCancel, onSave }) {
   const selectValue = form.personId ||
     (form.person && reports.find((r) => r.name.trim().toLowerCase() === form.person.trim().toLowerCase())?.id) ||
     (form.person ? '__other__' : '')
+  // Archived people are left out, except the one this entry is already linked to.
+  const personOptions = pickablePeople(reports, selectValue)
 
   return (
     <DraggableModal title={isNew ? `Log new entry${form.person.trim() ? ` - ${form.person.trim()}` : ''}` : 'Edit entry'} onClose={onCancel}>
@@ -571,7 +595,7 @@ function InterviewForm({ initial, reports, items, onCancel, onSave }) {
           <label>Person</label>
           <select value={selectValue} onChange={handlePersonSelect}>
             <option value="">— Select direct report —</option>
-            {reports.map((r) => <option key={r.id} value={r.id}>{r.name}{r.role ? ` (${r.role})` : ''}</option>)}
+            {personOptions.map((r) => <option key={r.id} value={r.id}>{personLabel(r, r.role ? ` (${r.role})` : '')}</option>)}
             <option value="__other__">Other / external person…</option>
           </select>
         </div>

@@ -366,6 +366,34 @@ Browser (React SPA)
   hidden while viewing archived notes since pin ordering only matters for the active list.
   Archiving/unarchiving is just `notesStore.upsert({ ...note, archived: !note.archived })`,
   the same pattern `togglePin` already used.
+- **Archived direct reports** (on request — someone who left, history kept): `status: 'archived'` +
+  `archivedAt` on the person record, nothing else. `src/lib/archive.js` is the one implementation
+  (pure: `isArchived`, `archivedPerson(p, on)` for archive/restore, `syncArchivedAt` for the profile
+  form's Status dropdown, which offers "Archived" too, `pickablePeople(people, keepId)` +
+  `personLabel` for dropdowns, `belongsToArchived(people)` → record test by `personId`, or by name
+  for old name-only records unless a non-archived person has that name). Interviews, follow-ups and
+  accomplishments are **not moved or copied**; they stay linked and are just filtered, so restoring
+  (status back to `'active'`, `archivedAt` removed) brings everything back. Archive/restore: "🗄️
+  Archive" / "♻️ Restore" in the profile's `.profile-actions` (confirm first; re-reads the person
+  with `list({ fresh: true })` before upserting) and "♻️ Restore" on rows of the roster's archive
+  view. The archived profile shows an `.archive-banner` with "♻️ Restore to active", and its back
+  button returns to the archive (`navigate('/direct-reports', { state: { archive: true } })`).
+  Where archived people disappear: Direct Reports (toolbar toggle "🗄️ Archive (N)" ↔ "👥 Current
+  team", `.archive-note`; archived rows have Restore + Delete only), every people dropdown
+  (Interviews, Follow-ups, Accomplishments — except the person a record being edited is already
+  linked to, labelled "(archived)", so saving never unlinks it; the Work Schedule's swap/assign
+  options, "Select employees" and its "Not listed" note), the Dashboard (`team`: stat count with
+  "· N archived", anniversaries/birthdays, follow-ups due soon, recent conversations), and the
+  Interviews / Follow-ups lists (their records hidden; a "🗄️ Archived (N)" toolbar toggle, shown
+  only when N > 0, switches the list to just those, with a `.tag-filter-bar` to go back).
+  Deliberately unchanged: past work schedules (`scheduleMembers` uses the schedule's own
+  `memberIds`, so months they worked still show them, as do the Excel/PDF/email), the
+  Accomplishments monthly log and its email, the interview statistics panel, the Dashboard's
+  conversation count and topic cloud (all-time history), and the Copilot export (archived counts as
+  "not active": only with "Include people who aren't active"). Other statuses (`leave`,
+  `offboarding`) only drop someone from active-only features (1:1 cadence, world map, schedule
+  preselection, leave staffing check, interview ranking). "Remove"/"Delete" on the roster still
+  deletes the profile for good (its confirm points to Archive instead).
 - **Birthdays**: stored as a single `birthday` string on the direct report record — `'MM-DD'`
   when only the day/month are known (the common case; most people don't share their birth
   year with their manager), or `'YYYY-MM-DD'` when the year is known too. `src/lib/birthdays.js`
@@ -894,6 +922,9 @@ src/
                        the Dashboard tag cloud and the Interviews page's tag filter
     cadence.js         lastOneOnOne/cadenceBadge/isOverdue — 1:1 cadence derived from
                        interviews, used by Dashboard.jsx and DirectReports.jsx
+    archive.js         isArchived/archivedPerson/syncArchivedAt/pickablePeople/personLabel/
+                       belongsToArchived — archived direct reports (hidden from active views and
+                       dropdowns, restorable); pure, see "Archived direct reports"
     birthdays.js       parseBirthday/formatBirthdayValue/nextBirthday/fmtBirthdayLabel —
                        shared by DirectReports.jsx (ReportForm), PersonDetail.jsx, and
                        Dashboard.jsx, rather than duplicated the way anniversary math is
@@ -941,7 +972,8 @@ src/
     Dashboard.jsx      Team stats, then collapsible sections: 24/7 on duty (before/now/next), follow-ups, anniversaries | birthdays (two columns,
                        unacknowledged recent ones + last-passed row greyed + next 3, each with an "acknowledged" tick), 1:1s overdue, recent conversations (5 newest by
                        interview `date`, not storage order; same day → latest `createdAt` first)
-    DirectReports.jsx  Team roster CRUD, grouped by team; also exports `Avatar`, `ReportForm`
+    DirectReports.jsx  Team roster CRUD, grouped by team, plus the archive view; also exports `Avatar`,
+                       `ReportForm`, `StatusBadge`
     PersonDetail.jsx   Per-person profile + interview history + AI follow-up topics
     Interviews.jsx     1:1 / skip-level / hiring / exit / performance / team-meeting log,
                        plus the statistics panel (weekly chart, most/fewest interviews)

@@ -9,6 +9,7 @@ import { nextBirthday, lastBirthday } from '../lib/birthdays.js'
 import { lastOneOnOne, cadenceBadge, isOverdue, CADENCE_DAYS } from '../lib/cadence.js'
 import { computeTagCloud } from '../lib/interviewTags.js'
 import { upcomingHolidays, lastHoliday, COUNTRY_NAMES } from '../lib/holidays.js'
+import { isArchived, belongsToArchived } from '../lib/archive.js'
 
 // ── Topic tag cloud ─────────────────────────────────────────────────
 // Derived from every interview's `tags` — nothing stored. The period is a per-browser pref.
@@ -475,17 +476,23 @@ export default function Dashboard() {
   const duty = getShiftTimeline(schedules, now)
   const photoById = Object.fromEntries(reports.map((r) => [r.id, r.photo]))
 
+  // Archived people (lib/archive.js) and their records stay out of the Dashboard. `reports` keeps
+  // everyone for photos on past duty shifts; the counts, events, follow-ups and recent
+  // conversations use `team`. (The conversation count and topic cloud stay all-time history.)
+  const team             = reports.filter((r) => !isArchived(r))
+  const ofArchived       = belongsToArchived(reports)
+  const archivedCount    = reports.length - team.length
   const activeCount      = reports.filter((r) => r.status === 'active').length
   const last30           = interviews.filter((i) => isWithinDays(i.date, 30)).length
   // Newest *conducted* first: 'YYYY-MM-DD' strings sort correctly as plain strings (no Date
   // parsing). Same day → most recently logged first; undated entries go last.
-  const recentInterviews = [...interviews]
+  const recentInterviews = interviews.filter((i) => !ofArchived(i))
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''))
     .slice(0, 5)
 
-  const annCol = eventColumn('anniversary', reports.filter((r) => r.startDate),
+  const annCol = eventColumn('anniversary', team.filter((r) => r.startDate),
     (r) => prevAnniversary(r.startDate), (r) => nextAnniversary(r.startDate), acks)
-  const bdayCol = eventColumn('birthday', reports.filter((r) => r.birthday),
+  const bdayCol = eventColumn('birthday', team.filter((r) => r.birthday),
     (r) => lastBirthday(r.birthday), (r) => nextBirthday(r.birthday), acks)
   const eventsOpen = annCol.open + bdayCol.open
   const eventCol = { loading, acks, busy: ackBusy, onToggle: toggleAck, onOpen: (p) => navigate(`/direct-reports/${p.id}`) }
@@ -510,7 +517,7 @@ export default function Dashboard() {
       {error && <div style={{ color:'var(--bad)', fontSize:13, marginBottom:20, padding:'10px 14px', background:'rgba(217,113,106,0.1)', borderRadius:8 }}>Couldn't load data — {error}</div>}
 
       <div className="grid cols-3">
-        <div className="card stat-card"><div className="label">Direct reports</div><div className="value">{loading ? '–' : reports.length}</div><div className="sub">{loading ? '' : `${activeCount} active`}</div></div>
+        <div className="card stat-card"><div className="label">Direct reports</div><div className="value">{loading ? '–' : team.length}</div><div className="sub">{loading ? '' : `${activeCount} active${archivedCount ? ` · ${archivedCount} archived` : ''}`}</div></div>
         <div className="card stat-card"><div className="label">Logged conversations</div><div className="value">{loading ? '–' : interviews.length}</div><div className="sub">{loading ? '' : `${last30} in the last 30 days`}</div></div>
         <div className="card stat-card"><div className="label">Notes saved</div><div className="value">{loading ? '–' : notes.length}</div><div className="sub">{loading ? '' : `${notes.filter((n) => n.pinned).length} pinned`}</div></div>
       </div>
@@ -531,8 +538,9 @@ export default function Dashboard() {
       {/* Follow-ups alert — only shown when something is overdue or due within 7 days */}
       {(() => {
         const today = new Date().setHours(0,0,0,0)
-        const overdue = followUps.filter(f => !f.done && f.dueDate && new Date(f.dueDate) < today)
-        const dueThisWeek = followUps.filter(f => !f.done && f.dueDate && new Date(f.dueDate) >= today && new Date(f.dueDate) <= today + 7*86400000)
+        const open = followUps.filter((f) => !ofArchived(f))
+        const overdue = open.filter(f => !f.done && f.dueDate && new Date(f.dueDate) < today)
+        const dueThisWeek = open.filter(f => !f.done && f.dueDate && new Date(f.dueDate) >= today && new Date(f.dueDate) <= today + 7*86400000)
         const urgent = [...overdue, ...dueThisWeek].sort((a,b) => new Date(a.dueDate)-new Date(b.dueDate)).slice(0,4)
         if (urgent.length === 0) return null
         return (

@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { LeaveModal } from '../components/LeaveEditor.jsx'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { directReportsStore, interviewsStore } from '../lib/dataStore'
 import { lastOneOnOne, cadenceBadge } from '../lib/cadence.js'
 import { resizeImage } from '../lib/imageUtils'
 import { getCountryCode, flagUrl } from '../lib/locationFlag.js'
 import { parseBirthday, formatBirthdayValue } from '../lib/birthdays.js'
 import { DraggableModal } from '../components/DraggableModal.jsx'
+import { isArchived, archivedPerson, syncArchivedAt, fmtArchivedAt } from '../lib/archive.js'
 
 const EMPTY = { name:'', role:'', team:'', startDate:'', birthday:'', level:'', location:'', status:'active', personalNumber:'', email:'', notes:'', photo:'' }
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December']
@@ -19,6 +20,11 @@ export default function DirectReports() {
   const [query,   setQuery]   = useState('')
   const [editing, setEditing] = useState(null)
   const [leaveFor, setLeaveFor] = useState(null)  // person whose 🌴 Vacation modal is open
+  const location = useLocation()
+  // Archive view: people who left, kept with all their history (see lib/archive.js). Opened from
+  // the toolbar, or from an archived profile's "← Archive" link.
+  const [showArchive, setShowArchive] = useState(() => !!location.state?.archive)
+  const [restoring, setRestoring] = useState(null)
   const navigate = useNavigate()
 
   async function load() {
@@ -35,8 +41,11 @@ export default function DirectReports() {
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase()
-    return items.filter((i) => [i.name, i.role, i.team, i.location].join(' ').toLowerCase().includes(q))
-  }, [items, query])
+    return items
+      .filter((i) => isArchived(i) === showArchive)
+      .filter((i) => [i.name, i.role, i.team, i.location].join(' ').toLowerCase().includes(q))
+  }, [items, query, showArchive])
+  const archivedCount = items.filter(isArchived).length
 
   const grouped = useMemo(() => {
     const map = {}
@@ -48,22 +57,51 @@ export default function DirectReports() {
   async function handleSave(record) { await directReportsStore.upsert(record); setEditing(null); load() }
 
   async function handleDelete(id) {
-    if (!confirm('Remove this direct report?')) return
+    const p = items.find((i) => i.id === id)
+    const msg = isArchived(p)
+      ? `Delete ${p.name} permanently? The profile is gone for good; their interviews stay, but without a profile.`
+      : `Delete ${p?.name || 'this direct report'} permanently?\n\nIf they left the team, use "🗄️ Archive" on their profile instead: it keeps the profile and all interviews, and you can restore them later.`
+    if (!confirm(msg)) return
     setError('')
     try { await directReportsStore.remove(id); load() }
     catch (e) { setError('Delete failed: ' + e.message) }
+  }
+
+  // Re-read the person first so a profile edit made elsewhere isn't overwritten.
+  async function handleRestore(p) {
+    setError(''); setRestoring(p.id)
+    try {
+      const fresh = (await directReportsStore.list({ fresh: true })).find((i) => i.id === p.id) || p
+      await directReportsStore.upsert(archivedPerson(fresh, false))
+      await load()
+    } catch (e) { setError('Restore failed: ' + e.message) }
+    finally { setRestoring(null) }
   }
 
   return (
     <>
       <div className="page-header"><h1>Direct Reports</h1><p>The people on your team — roles, tenure, and quick context at a glance.</p></div>
       <div className="toolbar">
-        <input className="search-input" placeholder="Search by name, role, or team…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <button className="btn primary" onClick={() => setEditing({ ...EMPTY })}>+ Add direct report</button>
+        <input className="search-input" placeholder={showArchive ? 'Search the archive…' : 'Search by name, role, or team…'} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <button className="btn ghost" onClick={() => setShowArchive((s) => !s)}
+          title={showArchive ? 'Back to your current team' : 'People who left, with all their history'}>
+          {showArchive ? '👥 Current team' : `🗄️ Archive${archivedCount ? ` (${archivedCount})` : ''}`}
+        </button>
+        {!showArchive && <button className="btn primary" onClick={() => setEditing({ ...EMPTY })}>+ Add direct report</button>}
       </div>
+      {showArchive && (
+        <div className="archive-note">
+          🗄️ Archived people are hidden from the Dashboard, the Work Schedule and every people dropdown. Their profile,
+          interviews and follow-ups are kept — open a profile to read them. <strong>♻️ Restore</strong> brings everything back.
+        </div>
+      )}
       {error && <div style={{ color:'var(--bad)', fontSize:13, marginBottom:16, padding:'10px 14px', background:'rgba(217,113,106,0.1)', borderRadius:8 }}>⚠️ {error}</div>}
       {loading && <div className="empty-state">Loading…</div>}
-      {!loading && filtered.length === 0 && !error && <div className="empty-state"><div className="icon">👥</div>No direct reports yet.</div>}
+      {!loading && filtered.length === 0 && !error && (
+        <div className="empty-state"><div className="icon">{showArchive ? '🗄️' : '👥'}</div>
+          {showArchive ? (query ? 'No archived people match.' : 'The archive is empty. Archive someone from their profile when they leave.') : query ? 'No one matches.' : 'No direct reports yet.'}
+        </div>
+      )}
 
       {grouped.map(({ team, members }) => (
         <div key={team || '__none__'} style={{ marginBottom:28 }}>
@@ -72,7 +110,7 @@ export default function DirectReports() {
             <span style={{ marginLeft:8, fontWeight:400, color:'var(--text-faint)', textTransform:'none', fontSize:12, letterSpacing:0 }}>
               {members.length} {members.length === 1 ? 'person' : 'people'}
             </span></span>
-            {team === '24/7 Core Operations' && (
+            {team === '24/7 Core Operations' && !showArchive && (
               <button className="btn" style={{ fontSize:12, padding:'4px 12px' }} onClick={() => navigate('/work-schedule')}>🗓️ Work Schedule</button>
             )}
           </div>
@@ -88,6 +126,7 @@ export default function DirectReports() {
                       <div className="row-sub">
                         {p.role}
                         {p.location && <> · {p.location}{fc && <img src={flagUrl(fc)} alt={fc} style={{ width:20, height:15, objectFit:'cover', borderRadius:2, verticalAlign:'middle', marginLeft:4 }} />}</>}
+                        {isArchived(p) && p.archivedAt && <> · archived {fmtArchivedAt(p.archivedAt)}</>}
                       </div>
                     </div>
                   </div>
@@ -97,10 +136,17 @@ export default function DirectReports() {
                       const b = cadenceBadge(last)
                       return <span className={`badge ${b.cls}`} title={last ? `Last 1:1 on ${last.date}` : 'No 1:1 logged yet'}>{b.label}</span>
                     })()}
-                    <span className={`badge ${p.status==='active'?'good':'warn'}`}>{p.status}</span>
-                    <button className="btn ghost" onClick={(e) => { e.stopPropagation(); setEditing({ ...p }) }}>Edit</button>
-                    <button className="btn ghost" title="Vacation & sick days" onClick={(e) => { e.stopPropagation(); setLeaveFor(p) }}>🌴 Vacation</button>
-                    <button className="btn ghost danger" onClick={(e) => { e.stopPropagation(); handleDelete(p.id) }}>Remove</button>
+                    <StatusBadge status={p.status} />
+                    {isArchived(p) ? (
+                      <button className="btn" disabled={restoring === p.id} title="Move back to your current team, with all interviews"
+                        onClick={(e) => { e.stopPropagation(); handleRestore(p) }}>{restoring === p.id ? 'Restoring…' : '♻️ Restore'}</button>
+                    ) : (
+                      <>
+                        <button className="btn ghost" onClick={(e) => { e.stopPropagation(); setEditing({ ...p }) }}>Edit</button>
+                        <button className="btn ghost" title="Vacation & sick days" onClick={(e) => { e.stopPropagation(); setLeaveFor(p) }}>🌴 Vacation</button>
+                      </>
+                    )}
+                    <button className="btn ghost danger" onClick={(e) => { e.stopPropagation(); handleDelete(p.id) }}>{isArchived(p) ? 'Delete' : 'Remove'}</button>
                   </div>
                 </div>
               )
@@ -117,6 +163,12 @@ export default function DirectReports() {
       )}
     </>
   )
+}
+
+/** Status badge shared with PersonDetail.jsx: green when active, neutral 🗄️ when archived, amber otherwise. */
+export function StatusBadge({ status, style }) {
+  if (isArchived({ status })) return <span className="badge" style={style}>🗄️ archived</span>
+  return <span className={`badge ${status === 'active' ? 'good' : 'warn'}`} style={style}>{status}</span>
 }
 
 export function Avatar({ photo, name, size = 30 }) {
@@ -170,7 +222,7 @@ export function ReportForm({ initial, onCancel, onSave }) {
 
   async function submit(e) {
     e.preventDefault(); setSaving(true); setError('')
-    const payload = { ...form, birthday: formatBirthdayValue(bday) }
+    const payload = syncArchivedAt({ ...form, birthday: formatBirthdayValue(bday) })
     try { await onSave(payload) }
     catch (err) { setError(err.message || 'Save failed.'); setSaving(false) }
   }
@@ -209,6 +261,7 @@ export function ReportForm({ initial, onCancel, onSave }) {
             <option value="active">Active</option>
             <option value="leave">On leave</option>
             <option value="offboarding">Offboarding</option>
+            <option value="archived">Archived (left — kept in the archive)</option>
           </select>
         </div>
         <div className="field"><label>Personal number</label><input value={form.personalNumber || ''} onChange={(e) => set('personalNumber', e.target.value)} placeholder="e.g. 104523" /></div>

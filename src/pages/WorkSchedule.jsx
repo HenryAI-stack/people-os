@@ -10,6 +10,7 @@ import { buildOnDutyEntries, calendarMarker } from '../lib/onDutyCalendar.js'
 import { getDaysInMonth, isWeekend, getHoliday } from '../lib/holidays.js'
 import { flagUrl } from '../lib/locationFlag.js'
 import { isBirthdayOn } from '../lib/birthdays.js'
+import { isArchived } from '../lib/archive.js'
 import { sendScheduleEmailNow, SCHEDULE_ACTIONS_URL } from '../lib/githubActions.js'
 import { DraggableModal } from '../components/DraggableModal.jsx'
 import { leaveOn, leaveMap, leaveType, leaveList, addLeave, removeLeaveDay, nextDate, LEAVE_TYPES } from '../lib/leave.js'
@@ -465,7 +466,9 @@ export default function WorkSchedule() {
 
   // Who's on this month's schedule (picked when it was generated), and who could be picked.
   const people = useMemo(() => scheduleMembers(allPeople, schedule), [allPeople, schedule])
-  const candidates = useMemo(() => allPeople.filter((p) => getCenter(p)), [allPeople])
+  // Who can be picked for a new schedule. Archived people (lib/archive.js) never are; past schedules
+  // still show them (`people` above comes from the schedule's own memberIds).
+  const candidates = useMemo(() => allPeople.filter((p) => getCenter(p) && !isArchived(p)), [allPeople])
   const peopleById = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p])), [people])
   const centerPeople = useMemo(() => {
     const map = {}
@@ -918,7 +921,7 @@ export default function WorkSchedule() {
 
       {picker && (
         <SchedulePeopleModal month={month} candidates={candidates} initial={picker.initial} replacing={!!schedule}
-          unplaced={allPeople.filter((p) => p.team === SCHEDULE_TEAM && !getCenter(p))}
+          unplaced={allPeople.filter((p) => p.team === SCHEDULE_TEAM && !getCenter(p) && !isArchived(p))}
           onGenerate={generateFor} onCancel={() => setPicker(null)} />
       )}
 
@@ -987,7 +990,7 @@ function ShiftModal({ shift, center, candidates, assignments, stats, onClose, on
       : []
   )
 
-  const options  = candidates.filter((p) => p.id !== shift.personId)
+  const options  = candidates.filter((p) => p.id !== shift.personId && !isArchived(p))
   const toPerson = options.find((p) => p.id === toId)
   const hol = getHoliday(shift.date, center.country)
   const tag = hol ? `🗓️ ${hol}` : isWeekend(shift.date) ? 'Weekend' : null
