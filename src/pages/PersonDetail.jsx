@@ -242,7 +242,7 @@ export default function PersonDetail() {
           </div>
         </div>
         <div className="profile-actions">
-          <button className="btn ghost" onClick={() => setEditingProfile(true)}>Edit profile</button>
+          <button className="btn primary" style={{ fontSize:13, padding:'7px 14px' }} onClick={() => setEditingProfile(true)}>Edit profile</button>
           <button className="btn ghost" onClick={() => setEditingLeave(true)} title="Vacation & sick days">🌴 Vacation</button>
           {isArchived(person)
             ? <button className="btn ghost" disabled={archiving} onClick={() => handleArchive(false)} title="Back to your current team, with all interviews">♻️ Restore</button>
