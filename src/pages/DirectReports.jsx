@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { LeaveModal } from '../components/LeaveEditor.jsx'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { directReportsStore, interviewsStore } from '../lib/dataStore'
 import { lastOneOnOne, cadenceBadge } from '../lib/cadence.js'
@@ -19,7 +18,6 @@ export default function DirectReports() {
   const [error,   setError]   = useState('')
   const [query,   setQuery]   = useState('')
   const [editing, setEditing] = useState(null)
-  const [leaveFor, setLeaveFor] = useState(null)  // person whose 🌴 Vacation modal is open
   const location = useLocation()
   // Archive view: people who left, kept with all their history (see lib/archive.js). Opened from
   // the toolbar, or from an archived profile's "← Archive" link.
@@ -141,10 +139,7 @@ export default function DirectReports() {
                       <button className="btn" disabled={restoring === p.id} title="Move back to your current team, with all interviews"
                         onClick={(e) => { e.stopPropagation(); handleRestore(p) }}>{restoring === p.id ? 'Restoring…' : '♻️ Restore'}</button>
                     ) : (
-                      <>
-                        <button className="btn ghost" onClick={(e) => { e.stopPropagation(); setEditing({ ...p }) }}>Edit</button>
-                        <button className="btn ghost" title="Vacation & sick days" onClick={(e) => { e.stopPropagation(); setLeaveFor(p) }}>🌴 Vacation</button>
-                      </>
+                      <button className="btn primary" style={{ fontSize:13, padding:'7px 14px' }} onClick={(e) => { e.stopPropagation(); setEditing({ ...p }) }}>Edit</button>
                     )}
                     <button className="btn ghost danger" onClick={(e) => { e.stopPropagation(); handleDelete(p.id) }}>{isArchived(p) ? 'Delete' : 'Remove'}</button>
                   </div>
@@ -157,9 +152,6 @@ export default function DirectReports() {
 
       {editing !== null && (
         <ReportForm key={editing.id||'new'} initial={editing} onCancel={() => setEditing(null)} onSave={handleSave} />
-      )}
-      {leaveFor && (
-        <LeaveModal key={leaveFor.id} person={leaveFor} onClose={() => setLeaveFor(null)} onSaved={() => load()} />
       )}
     </>
   )

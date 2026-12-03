@@ -621,8 +621,8 @@ Browser (React SPA)
   `addLeave` — merges touching same-type ranges, `removeLeave`, `removeLeaveDay` — splits a range;
   pure string math, no `import.meta.env`, imported by the generator, `scheduleExcel.js` and so the
   CI email script). Entered two ways: the **"🌴 Vacation" button** — under "Edit profile" on the
-  person page (`.profile-actions`, a column; a row on phones) and next to "Edit" on each Direct
-  Reports row — opens `LeaveModal` (`components/LeaveEditor.jsx`, a `DraggableModal`), which edits a
+  person page (`.profile-actions`, a column; a row on phones; removed from the Direct Reports rows
+  on request, whose only buttons are now an orange "Edit" and "Remove") — opens `LeaveModal` (`components/LeaveEditor.jsx`, a `DraggableModal`), which edits a
   local copy and on Save re-reads the person (`list({ fresh: true })`, so a profile edit made
   elsewhere isn't overwritten) and upserts them with the new `leave`; Cancel with changes asks to
   discard. It is deliberately **not** part of `ReportForm` any more (moved out on request). Inside it,
