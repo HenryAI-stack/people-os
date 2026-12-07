@@ -1781,7 +1781,7 @@ function EmployeeStatsModal({ person, month, schedule, weekRows = [], quarterOt 
   }
 
   return (
-    <DraggableModal title={`${person.name} · ${monthLabel(month)}`} onClose={onClose} maxWidth={560}>
+    <DraggableModal title={`${person.name} · ${monthLabel(month)}`} onClose={onClose} maxWidth={560} closeButton>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
         <Avatar photo={person.photo} name={person.name} size={36} />
         <div style={{ flex: 1, minWidth: 0 }}>

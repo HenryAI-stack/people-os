@@ -737,6 +737,8 @@ from the page-local pure `personPeriodStats(person, assignments, from, to)`: shi
   weekend/holiday shift dates and leave ranges, and the balance vs colleagues at the same center
   before this month (`computeWorkHistory`, the numbers the generator plans with; |x| < 0.5 shows as
   "level"). Layout reuses the Overview's `.ws-ov*` table classes plus `.ws-ps-*`; rows stack on phones.
+  It has a "Close" button in the title bar (on request; `DraggableModal`'s opt-in `closeButton` prop)
+  as well as the one at the bottom.
   **"On duty last week" (on top of the modal, on request):** the person's last *finished* week
   **Sunday → Saturday** before the viewer's local today (`todayDate()`), listing **only the days they
   were on duty** (a worked shift per `isWorked`: no cleared shifts, no no-shows) — no clock times,
@@ -1092,6 +1094,8 @@ Data collections (each a JSON file in the **separate, private** data repo — de
   introducing one.
 - **Forms use `DraggableModal`.** Add/edit forms across the app render inside
   `<DraggableModal title=... onClose=...>`; reuse it rather than building a new modal shell.
+  `closeButton` adds a "Close" button to the title bar (`.modal-head`/`.modal-close`; the drag
+  hook ignores clicks on it) — opt-in, currently only Employee stats.
   A modal that genuinely needs its own shell (e.g. `WorldMapModal`) should still be draggable
   via the exported `useDraggable()` hook rather than a copy of the drag logic.
 - **Cross-page exports are normal here.** `DirectReports.jsx` exports `Avatar` and

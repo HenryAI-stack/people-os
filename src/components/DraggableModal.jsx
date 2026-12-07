@@ -49,7 +49,12 @@ export function useDraggable() {
   }
 }
 
-export function DraggableModal({ title, onClose, children, maxWidth = 520, className = '' }) {
+/**
+ * `closeButton` (opt-in): a "Close" button on the right of the title bar, for read-only modals
+ * whose own Close sits at the bottom of a long, scrolling body. Off by default, so forms keep
+ * just their Cancel/Save row.
+ */
+export function DraggableModal({ title, onClose, children, maxWidth = 520, className = '', closeButton = false }) {
   const { handleProps, style } = useDraggable()
 
   return (
@@ -61,12 +66,19 @@ export function DraggableModal({ title, onClose, children, maxWidth = 520, class
         className={`modal ${className}`}
         style={{ maxWidth, ...style }}
       >
-        <h2
-          onMouseDown={handleProps.onMouseDown}
-          style={{ ...handleProps.style, marginBottom: 18 }}
-        >
-          {title}
-        </h2>
+        {closeButton ? (
+          <div className="modal-head" onMouseDown={handleProps.onMouseDown} style={handleProps.style}>
+            <h2>{title}</h2>
+            <button type="button" className="btn modal-close" onClick={onClose}>Close</button>
+          </div>
+        ) : (
+          <h2
+            onMouseDown={handleProps.onMouseDown}
+            style={{ ...handleProps.style, marginBottom: 18 }}
+          >
+            {title}
+          </h2>
+        )}
         {children}
       </div>
     </div>
