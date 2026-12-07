@@ -1059,11 +1059,8 @@ body.light .ws-chip { color: var(--accent); }
 .ws-lw th { text-align: left; }
 .ws-lw th.ws-ov-num { text-align: right; }
 .ws-lw td { vertical-align: top; }
-.ws-lw tr.is-worked td { background: color-mix(in srgb, var(--accent) 7%, var(--bg-elevated)); }
-.ws-lw-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ws-lw-missed { text-decoration: line-through; color: var(--text-faint); }
+.ws-lw td.ws-ov-name { white-space: normal; } /* comments/notes under the day may wrap */
 .ws-lw-sub { font-size: 11.5px; color: var(--text-faint); font-weight: 400; }
-.ws-lw-day { font-size: 9.5px; color: var(--text-faint); margin-left: 1px; }
 @media (max-width: 760px) {
   .ws-ps-line { flex-direction: column; align-items: flex-start; gap: 4px; }
   .ws-ps-tags { justify-content: flex-start; }
