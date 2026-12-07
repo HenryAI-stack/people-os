@@ -7,6 +7,7 @@ import { CENTERS, getCenter, generateSchedule, computeWorkHistory, weekStart, SH
 import { downloadScheduleExcel, buildScheduleExcelFile, scheduleFileName, downloadOvertimeExcel } from '../lib/scheduleExcel.js'
 import { uploadFileToSharePoint, checkMembersAccess, findSharePointFile, syncOnDutyCalendar } from '../lib/msGraph.js'
 import { buildOnDutyEntries, calendarMarker } from '../lib/onDutyCalendar.js'
+import { shiftWindow } from '../lib/onDuty.js'
 import { getDaysInMonth, isWeekend, getHoliday } from '../lib/holidays.js'
 import { flagUrl } from '../lib/locationFlag.js'
 import { isBirthdayOn } from '../lib/birthdays.js'
@@ -1633,6 +1634,117 @@ function lastDayOf(month) {
 }
 
 /**
+ * One person's last finished week **Sunday → Saturday** before `today` (on request: it's checked
+ * against a US system, whose weeks start on Sunday — the only Sun–Sat week in the app; everything
+ * else stays Mon–Sun). One row per day: the shift(s) with the center's exact local hours and the
+ * same window as UTC instants (`shiftWindow`, DST-correct), plus leave, holiday, weekend, and
+ * whether that month has a saved schedule at all. Pure, page-local.
+ */
+function lastUsWeek(person, assignments, savedMonths, today) {
+  const [y, m, d] = today.split('-').map(Number)
+  const from = plusDaysStr(today, -new Date(Date.UTC(y, m - 1, d)).getUTCDay() - 7) // the Sunday before this week's Sunday
+  const home = CENTERS.find((c) => c.id === getCenter(person))
+  const rows = Array.from({ length: 7 }, (_, i) => plusDaysStr(from, i)).map((date) => {
+    const shifts = assignments
+      .filter((a) => a.date === date && a.personId === person.id && !a.cleared)
+      .map((a) => {
+        const center = CENTERS.find((c) => c.id === a.center) || home
+        return { a, center, hours: center ? centerHours(center, date) : '', win: center ? shiftWindow(center, date) : null }
+      })
+    const center = shifts[0]?.center || home
+    return {
+      date, shifts,
+      worked: shifts.filter((s) => isWorked(s.a)).length,
+      leave: leaveOn(person, date),
+      holiday: center ? getHoliday(date, center.country) : null,
+      weekend: isWeekend(date),
+      saved: savedMonths.has(date.slice(0, 7)),
+    }
+  })
+  const worked = rows.reduce((n, r) => n + r.worked, 0)
+  return { from, to: rows[6].date, rows, worked, hours: worked * SHIFT_HOURS,
+    noShows: rows.reduce((n, r) => n + r.shifts.filter((s) => s.a.noShow).length, 0) }
+}
+
+// Viewer's local 'HH:MM' for an instant, plus "+1"/"−1" when that falls on another calendar day than `date`.
+function fmtYourTime(ms, date) {
+  const t = new Date(ms)
+  const local = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+  const [y, m, d] = date.split('-').map(Number)
+  const diff = Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - Date.UTC(y, m - 1, d)) / 86400000)
+  const hhmm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+  return local === date ? hhmm : <>{hhmm}<sup className="ws-lw-day">{diff > 0 ? `+${diff}` : `−${-diff}`}</sup></>
+}
+
+function LastWeekSection({ week }) {
+  const statusOf = (r) => {
+    const s = []
+    if (r.worked) s.push(<span key="s">Shift{r.holiday ? <span className="ws-lw-sub"> · 🎉 {r.holiday}</span> : r.weekend ? <span className="ws-lw-sub"> · weekend</span> : null}</span>)
+    else if (r.shifts.length) s.push(<span key="n" style={{ color: 'var(--bad)' }}>🚷 No-show</span>)
+    else if (r.leave) s.push(<span key="l">{leaveType(r.leave.type).icon} {leaveType(r.leave.type).label}</span>)
+    else if (!r.saved) s.push(<span key="x" style={{ color: 'var(--text-faint)' }}>No schedule saved</span>)
+    else if (r.holiday) s.push(<span key="h">🎉 {r.holiday}</span>)
+    else s.push(<span key="o" style={{ color: 'var(--text-faint)' }}>{r.weekend ? 'Weekend · off' : 'Day off'}</span>)
+    if (r.shifts.length && r.leave) s.push(<div key="c" className="ws-lw-sub" style={{ color: 'var(--warn)' }}>⚠️ also {leaveType(r.leave.type).label.toLowerCase()} that day</div>)
+    r.shifts.filter((x) => x.a.comment).forEach((x, i) => s.push(<div key={`m${i}`} className="ws-lw-sub">💬 {x.a.comment}</div>))
+    return s
+  }
+  return (
+    <div className="ws-ps-section" style={{ marginTop: 0, marginBottom: 16 }}>
+      <h4>Last week · Sun {fmtShort(week.from)} – Sat {fmtShort(week.to)}</h4>
+      <div className="ws-ov-wrap ws-ov-full">
+        <table className="ws-ov ws-lw">
+          <thead>
+            <tr>
+              <th className="ws-ov-name">Day</th>
+              <th>Status</th>
+              <th title="The center's shift hours, in the center's own local time">Local time</th>
+              <th title="The same shift in this browser's time zone">Your time</th>
+              <th className="ws-ov-num">Hours</th>
+            </tr>
+          </thead>
+          <tbody>
+            {week.rows.map((r) => (
+              <tr key={r.date} className={r.worked ? 'is-worked' : ''}>
+                <td className="ws-ov-name">{fmtDate(r.date)}</td>
+                <td>{statusOf(r)}</td>
+                <td className="ws-lw-time">
+                  {r.shifts.length ? r.shifts.map((x, i) => (
+                    <div key={i} className={x.a.noShow ? 'ws-lw-missed' : ''} title={x.center ? `${x.center.label} (${x.center.tz})` : ''}>
+                      {x.hours ? x.hours.replace(/\s*–\s*/, '–') : '—'}{r.shifts.length > 1 && x.center ? <span className="ws-lw-sub"> {x.center.id}</span> : null}
+                    </div>
+                  )) : <span style={{ color: 'var(--text-faint)' }}>—</span>}
+                </td>
+                <td className="ws-lw-time">
+                  {r.shifts.length ? r.shifts.map((x, i) => (
+                    <div key={i} className={x.a.noShow ? 'ws-lw-missed' : ''}>
+                      {x.win ? <>{fmtYourTime(x.win.start, r.date)}–{fmtYourTime(x.win.end, r.date)}</> : '—'}
+                    </div>
+                  )) : <span style={{ color: 'var(--text-faint)' }}>—</span>}
+                </td>
+                <td className="ws-ov-num">{r.worked ? `${r.worked * SHIFT_HOURS}h` : <span style={{ color: 'var(--text-faint)' }}>0</span>}</td>
+              </tr>
+            ))}
+            <tr className="ws-ps-total">
+              <td className="ws-ov-name">Total</td>
+              <td colSpan={3}>
+                {week.worked} shift{week.worked === 1 ? '' : 's'}
+                {week.noShows > 0 && <span style={{ color: 'var(--bad)', fontWeight: 400 }}> · 🚷 {week.noShows} no-show{week.noShows === 1 ? '' : 's'}</span>}
+              </td>
+              <td className="ws-ov-num">{week.hours}h</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="ws-ps-note">
+        Week runs Sunday to Saturday (US week) — only here; everything else in the app uses Monday to Sunday.
+        Shift hours are the center's fixed hours; "your time" is this browser's time zone. No-shows count as 0h.
+      </div>
+    </div>
+  )
+}
+
+/**
  * Employee stats (click a stat chip under the center tabs): worked shifts, weekend and holiday
  * shifts, vacation/sick/other leave days and credited days for last month, this month (framed)
  * and this year (Jan → this month). This month uses the on-screen
@@ -1654,7 +1766,12 @@ function EmployeeStatsModal({ person, month, schedule, weekRows = [], quarterOt 
     const mine = (schedule?.assignments || []).filter((a) => a.personId === person.id && !a.cleared).sort((a, b) => a.date.localeCompare(b.date))
     const worked = mine.filter(isWorked)
     const history = center ? computeWorkHistory(schedules, month, allPeople)[center.id]?.[person.id] : null
+    // Last Sun–Sat week before today: every saved month, with the on-screen schedule (unsaved edits) for this one
+    const others = schedules.filter((s) => s.month !== month)
+    const lastWeek = lastUsWeek(person, [...others.flatMap((s) => s.assignments || []), ...(schedule?.assignments || [])],
+      new Set([...others.map((s) => s.month), ...(schedule ? [month] : [])]), todayDate())
     return {
+      lastWeek,
       cols: [
         personPeriodStats(person, all, `${prev}-01`, lastDayOf(prev)),
         personPeriodStats(person, all, `${month}-01`, monthEnd),
@@ -1699,6 +1816,8 @@ function EmployeeStatsModal({ person, month, schedule, weekRows = [], quarterOt 
       </div>
 
       {loading ? <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>⏳ Loading all schedules…</div> : (<>
+        <LastWeekSection week={data.lastWeek} />
+
         <div className="ws-ov-wrap">
           <table className="ws-ov ws-ps">
             <thead>

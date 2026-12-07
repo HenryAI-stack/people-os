@@ -737,6 +737,15 @@ from the page-local pure `personPeriodStats(person, assignments, from, to)`: shi
   weekend/holiday shift dates and leave ranges, and the balance vs colleagues at the same center
   before this month (`computeWorkHistory`, the numbers the generator plans with; |x| < 0.5 shows as
   "level"). Layout reuses the Overview's `.ws-ov*` table classes plus `.ws-ps-*`; rows stack on phones.
+  **"Last week" (on top of the modal, on request):** the person's last *finished* week **Sunday →
+  Saturday** before the viewer's local today (`todayDate()`), day by day — status (shift, 🚷 no-show,
+  leave type, holiday name, weekend/day off, "No schedule saved"), the shift's exact hours in the
+  center's local time (`centerHours`, so Warsaw winter hours) and in the viewer's time (`onDuty.js`'s
+  `shiftWindow`, `+1`/`−1` when it falls on another calendar day), assignment comments, hours per day
+  and the week total (no-shows = 0h). **Sun–Sat is deliberate and only here** — it's checked against a
+  US system whose weeks start on Sunday; every other week in the app stays Mon–Sun. Data: every saved
+  schedule, with the on-screen schedule for the month shown (unsaved edits included). Pure page-local
+  `lastUsWeek(person, assignments, savedMonths, today)` + `LastWeekSection`; styles `.ws-lw*`.
 - **Work-schedule editing (`WorkSchedule.jsx`)**: clicking a person's chip in a day cell opens a
   `ShiftModal` (`DraggableModal`) with a "Swap with" dropdown of the other people at that center —
   plain names, no day counts (removed on request); anyone already on that day is disabled, and anyone who
