@@ -69,7 +69,7 @@ export function DraggableModal({ title, onClose, children, maxWidth = 520, class
         {closeButton ? (
           <div className="modal-head" onMouseDown={handleProps.onMouseDown} style={handleProps.style}>
             <h2>{title}</h2>
-            <button type="button" className="btn modal-close" onClick={onClose}>Close</button>
+            <button type="button" className="btn primary modal-close" onClick={onClose}>Close</button>
           </div>
         ) : (
           <h2

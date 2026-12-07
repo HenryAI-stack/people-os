@@ -1094,7 +1094,7 @@ Data collections (each a JSON file in the **separate, private** data repo — de
   introducing one.
 - **Forms use `DraggableModal`.** Add/edit forms across the app render inside
   `<DraggableModal title=... onClose=...>`; reuse it rather than building a new modal shell.
-  `closeButton` adds a "Close" button to the title bar (`.modal-head`/`.modal-close`; the drag
+  `closeButton` adds an orange (`btn primary`, on request) "Close" button to the title bar (`.modal-head`/`.modal-close`; the drag
   hook ignores clicks on it) — opt-in, currently only Employee stats.
   A modal that genuinely needs its own shell (e.g. `WorldMapModal`) should still be draggable
   via the exported `useDraggable()` hook rather than a copy of the drag logic.
