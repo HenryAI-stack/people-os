@@ -13,10 +13,10 @@ const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' }
 const jwks = createLocalJWKSet({ keys: [jwk] })
 const other = await generateKeyPair('RS256')
 
-async function token(claims = {}, { key = privateKey, exp = '1h', aud = PROJECT } = {}) {
+async function token(claims = {}, { key = privateKey, exp = '1h', aud = PROJECT, iss = aud } = {}) {
   return new SignJWT({ email: EMAIL, email_verified: true, ...claims })
     .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
-    .setIssuer(`https://securetoken.google.com/${PROJECT}`)
+    .setIssuer(`https://securetoken.google.com/${iss}`)
     .setAudience(aud)
     .setIssuedAt()
     .setExpirationTime(exp)
@@ -126,6 +126,24 @@ for (const [name, makeAuth, status] of [
     assert.equal(seen.length, 0)
   })
 }
+
+test('FIREBASE_PROJECT_ID may list several projects (PeopleOS + RecruitOS share the proxy)', async () => {
+  const envOver = { FIREBASE_PROJECT_ID: `${PROJECT}, recruit-os-test` }
+  for (const aud of [PROJECT, 'recruit-os-test']) {
+    const { res, seen } = await call({ auth: `Bearer ${await token({}, { aud })}`, body: msg, envOver })
+    assert.equal(res.statusCode, 200, aud)
+    assert.equal(seen.length, 1)
+  }
+  const stranger = await call({ auth: `Bearer ${await token({}, { aud: 'someone-else' })}`, body: msg, envOver })
+  assert.equal(stranger.res.statusCode, 401)
+})
+
+test('issuer and audience of different listed projects → 401', async () => {
+  const envOver = { FIREBASE_PROJECT_ID: `${PROJECT},recruit-os-test` }
+  const { res, seen } = await call({ auth: `Bearer ${await token({}, { aud: 'recruit-os-test', iss: PROJECT })}`, body: msg, envOver })
+  assert.equal(res.statusCode, 401)
+  assert.equal(seen.length, 0)
+})
 
 test('missing configuration → 500 with a clear message', async () => {
   const { res } = await call({ auth: `Bearer ${await token()}`, body: msg, envOver: { OPENROUTER_API_KEY: '' } })
