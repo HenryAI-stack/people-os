@@ -502,7 +502,6 @@ body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 
   margin-right: 7px;
   flex-shrink: 0;
   vertical-align: middle;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 
 /* "📈 Overview" modal: shift counts per person, this month and total */
