@@ -109,6 +109,7 @@ export default function PersonDetail() {
   const [summaryErr,     setSummaryErr]     = useState('')
   const [archiving,      setArchiving]      = useState(false)
   const [archiveErr,     setArchiveErr]     = useState('')
+  const [moved,          setMoved]          = useState(null)  // 'archived' | 'restored' after a Status change in Edit profile
 
   async function load() {
     setLoading(true); setError('')
@@ -129,7 +130,7 @@ export default function PersonDetail() {
     finally { setLoading(false) }
   }
 
-  useEffect(() => { load() }, [id])
+  useEffect(() => { setMoved(null); load() }, [id])
 
   useEffect(() => {
     const expandId = location.state?.expandInterview
@@ -157,7 +158,7 @@ export default function PersonDetail() {
   // profile edit made elsewhere isn't overwritten.
   async function handleArchive(on) {
     if (on && !confirm(`Archive ${person.name}?\n\nUse this when someone has left the team. Their profile, interviews and follow-ups are kept and stay readable here, but they disappear from the Dashboard, the Work Schedule and every people dropdown.\n\nYou can restore them at any time from Direct Reports → 🗄️ Archive.`)) return
-    setArchiving(true); setArchiveErr('')
+    setArchiving(true); setArchiveErr(''); setMoved(null)
     try {
       const fresh = (await directReportsStore.list({ fresh: true })).find((p) => p.id === person.id) || person
       const saved = await directReportsStore.upsert(archivedPerson(fresh, on))
@@ -194,6 +195,14 @@ export default function PersonDetail() {
         {isArchived(person) ? '← Archive' : '← Direct Reports'}
       </button>
 
+      {moved && (
+        <div className="app-banner">
+          <span>{moved === 'archived'
+            ? `🗄️ ${person.name} was moved to the archive.`
+            : `♻️ ${person.name} is back in your current team.`}</span>
+          <button className="btn ghost" onClick={() => setMoved(null)}>Dismiss</button>
+        </div>
+      )}
       {archiveErr && <div style={{ color:'var(--bad)', fontSize:13, marginBottom:16, padding:'10px 14px', background:'rgba(217,113,106,0.1)', borderRadius:8 }}>⚠️ {archiveErr}</div>}
       {isArchived(person) && (
         <div className="archive-banner">
@@ -242,7 +251,7 @@ export default function PersonDetail() {
           </div>
         </div>
         <div className="profile-actions">
-          <button className="btn primary" style={{ fontSize:13, padding:'7px 14px' }} onClick={() => setEditingProfile(true)}>Edit profile</button>
+          <button className="btn primary btn-edit" style={{ fontSize:13, padding:'7px 14px' }} onClick={() => setEditingProfile(true)}>Edit profile</button>
           <button className="btn ghost" onClick={() => setEditingLeave(true)} title="Vacation & sick days">🌴 Vacation</button>
           {isArchived(person)
             ? <button className="btn ghost" disabled={archiving} onClick={() => handleArchive(false)} title="Back to your current team, with all interviews">♻️ Restore</button>
@@ -310,7 +319,7 @@ export default function PersonDetail() {
                 <span className="badge">{INTERVIEW_TYPES[iv.type]||iv.type}</span>
                 <span style={{ color:'var(--text-faint)', fontSize:13 }}>{expanded===iv.id?'▲':'▼'}</span>
                 <button className="btn ghost" style={{ fontSize:12, padding:'4px 8px' }} onClick={(e) => { e.stopPropagation(); setAddingFU(iv) }}>+ Follow-up</button>
-                <button className="btn ghost" style={{ fontSize:12, padding:'4px 8px' }} onClick={(e) => { e.stopPropagation(); setEditingIv({ ...iv }) }}>Edit</button>
+                <button className="btn ghost btn-edit" style={{ fontSize:12, padding:'4px 8px' }} onClick={(e) => { e.stopPropagation(); setEditingIv({ ...iv }) }}>Edit</button>
                 <button className="btn ghost danger" style={{ fontSize:12, padding:'4px 8px' }} onClick={(e) => { e.stopPropagation(); handleDeleteInterview(iv.id) }}>Delete</button>
               </div>
             </div>
@@ -328,7 +337,12 @@ export default function PersonDetail() {
       {/* Edit profile modal */}
       {editingProfile && (
         <ReportForm key={person.id} initial={person} onCancel={() => setEditingProfile(false)}
-          onSave={async (record) => { await directReportsStore.upsert(record); setEditingProfile(false); load() }} />
+          onSave={async (record) => {
+            await directReportsStore.upsert(record); setEditingProfile(false)
+            // Status "Archived" ↔ another status moves them in/out of the archive (lib/archive.js).
+            setMoved(isArchived(person) !== isArchived(record) ? (isArchived(record) ? 'archived' : 'restored') : null)
+            load()
+          }} />
       )}
 
       {/* Vacation & sick days modal */}

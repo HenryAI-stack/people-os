@@ -177,7 +177,7 @@ export default function Checklists() {
                     <div className="wf-meta">{n} step{n === 1 ? '' : 's'}{s ? ` · ${s} section${s === 1 ? '' : 's'}` : ''}</div>
                     <div className="row-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
                       <button className="btn primary" disabled={!n} onClick={() => setStarting(t)}>▶ Start run</button>
-                      <button className="btn ghost" onClick={() => setEditing(structuredClone(t))}>Edit</button>
+                      <button className="btn ghost btn-edit" onClick={() => setEditing(structuredClone(t))}>Edit</button>
                       <button className="btn ghost danger" onClick={() => deleteTemplate(t)}>Delete</button>
                     </div>
                   </div>

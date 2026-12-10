@@ -369,7 +369,10 @@ Browser (React SPA)
 - **Archived direct reports** (on request — someone who left, history kept): `status: 'archived'` +
   `archivedAt` on the person record, nothing else. `src/lib/archive.js` is the one implementation
   (pure: `isArchived`, `archivedPerson(p, on)` for archive/restore, `syncArchivedAt` for the profile
-  form's Status dropdown, which offers "Archived" too, `pickablePeople(people, keepId)` +
+  form's Status dropdown, which offers "Archived" too — choosing it and saving moves the person to the
+  archive, choosing another status for an archived person moves them back; `DirectReports.jsx` and
+  `PersonDetail.jsx` then show a dismissable "moved to the archive" / "back in your current team" line
+  (`moved` state, `.app-banner`), `pickablePeople(people, keepId)` +
   `personLabel` for dropdowns, `belongsToArchived(people)` → record test by `personId`, or by name
   for old name-only records unless a non-archived person has that name). Interviews, follow-ups and
   accomplishments are **not moved or copied**; they stay linked and are just filtered, so restoring
@@ -1135,6 +1138,9 @@ Data collections (each a JSON file in the **separate, private** data repo — de
   `@media (hover: none)` block), and launch any new overlay from the sidebar via `createPortal`
   (the drawer is `position: fixed` and its own stacking context, like the sticky desktop
   sidebar).
+- **Edit buttons carry a pencil icon** (on request): every "Edit" / "Edit profile" button has the
+  `btn-edit` class, whose `::before` is a CSS-mask pencil in `currentColor` (white on orange, dim on
+  ghost). Add the class to any new Edit button rather than an emoji or an inline SVG.
 - Styling is hand-rolled CSS variables (`var(--accent)`, `var(--bad)`, `var(--border)`,
   `var(--text-dim)`, `var(--text-faint)`, …) in `src/styles.css` — match the existing look
   rather than adding a UI library. Dark is the default; `body.light` is the light theme.

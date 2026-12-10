@@ -245,7 +245,7 @@ export default function FollowUps() {
                   onClick={() => handleSync(f)} disabled={syncingId === f.id || syncingAll} title={f.msTaskId ? 'Re-sync to Outlook' : 'Sync to Outlook'}>
                   {syncingId === f.id ? '⏳' : f.msTaskId ? '🔄' : '📅'}
                 </button>
-                <button className="btn ghost" style={{ fontSize:12, padding:'4px 8px' }} onClick={() => setEditing({ ...f })}>Edit</button>
+                <button className="btn ghost btn-edit" style={{ fontSize:12, padding:'4px 8px' }} onClick={() => setEditing({ ...f })}>Edit</button>
                 <button className="btn ghost danger" style={{ fontSize:12, padding:'4px 8px' }} onClick={() => handleDelete(f.id)}>Delete</button>
               </div>
             </div>

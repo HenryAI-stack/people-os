@@ -78,7 +78,7 @@ export default function Notes() {
             <div style={{ display:'flex', gap:8 }}>
               {!showArchived && <button className="btn ghost" onClick={() => togglePin(n)}>{n.pinned ? 'Unpin' : 'Pin'}</button>}
               <button className="btn ghost" onClick={() => toggleArchive(n)}>{n.archived ? 'Unarchive' : 'Archive'}</button>
-              <button className="btn ghost" onClick={() => setEditing({ ...n })}>Edit</button>
+              <button className="btn ghost btn-edit" onClick={() => setEditing({ ...n })}>Edit</button>
               <button className="btn ghost danger" onClick={() => handleDelete(n.id)}>Delete</button>
             </div>
           </div>

@@ -23,6 +23,7 @@ export default function DirectReports() {
   // the toolbar, or from an archived profile's "← Archive" link.
   const [showArchive, setShowArchive] = useState(() => !!location.state?.archive)
   const [restoring, setRestoring] = useState(null)
+  const [moved,     setMoved]     = useState(null)  // { name, archived }: status change moved someone in/out of the archive
   const navigate = useNavigate()
 
   async function load() {
@@ -52,7 +53,14 @@ export default function DirectReports() {
     return teams.map((team) => ({ team, members: map[team].sort((a, b) => a.name.localeCompare(b.name)) }))
   }, [filtered])
 
-  async function handleSave(record) { await directReportsStore.upsert(record); setEditing(null); load() }
+  // A status change to/from "Archived" in the form moves the person (status is what puts them in the
+  // archive, lib/archive.js); the confirmation line says where they went.
+  async function handleSave(record) {
+    const before = items.find((i) => i.id === record.id)
+    await directReportsStore.upsert(record); setEditing(null)
+    setMoved(before && isArchived(before) !== isArchived(record) ? { name: record.name, archived: isArchived(record) } : null)
+    load()
+  }
 
   async function handleDelete(id) {
     const p = items.find((i) => i.id === id)
@@ -91,6 +99,17 @@ export default function DirectReports() {
         <div className="archive-note">
           🗄️ Archived people are hidden from the Dashboard, the Work Schedule and every people dropdown. Their profile,
           interviews and follow-ups are kept — open a profile to read them. <strong>♻️ Restore</strong> brings everything back.
+        </div>
+      )}
+      {moved && (
+        <div className="app-banner">
+          <span>{moved.archived ? `🗄️ ${moved.name} was moved to the archive.` : `♻️ ${moved.name} is back in your current team.`}</span>
+          <span style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+            {moved.archived !== showArchive && (
+              <button className="btn" onClick={() => { setShowArchive(moved.archived); setMoved(null) }}>{moved.archived ? '🗄️ Open archive' : '👥 Current team'}</button>
+            )}
+            <button className="btn ghost" onClick={() => setMoved(null)}>Dismiss</button>
+          </span>
         </div>
       )}
       {error && <div style={{ color:'var(--bad)', fontSize:13, marginBottom:16, padding:'10px 14px', background:'rgba(217,113,106,0.1)', borderRadius:8 }}>⚠️ {error}</div>}
@@ -139,7 +158,7 @@ export default function DirectReports() {
                       <button className="btn" disabled={restoring === p.id} title="Move back to your current team, with all interviews"
                         onClick={(e) => { e.stopPropagation(); handleRestore(p) }}>{restoring === p.id ? 'Restoring…' : '♻️ Restore'}</button>
                     ) : (
-                      <button className="btn primary" style={{ fontSize:13, padding:'7px 14px' }} onClick={(e) => { e.stopPropagation(); setEditing({ ...p }) }}>Edit</button>
+                      <button className="btn primary btn-edit" style={{ fontSize:13, padding:'7px 14px' }} onClick={(e) => { e.stopPropagation(); setEditing({ ...p }) }}>Edit</button>
                     )}
                     <button className="btn ghost danger" onClick={(e) => { e.stopPropagation(); handleDelete(p.id) }}>{isArchived(p) ? 'Delete' : 'Remove'}</button>
                   </div>
@@ -253,7 +272,7 @@ export function ReportForm({ initial, onCancel, onSave }) {
             <option value="active">Active</option>
             <option value="leave">On leave</option>
             <option value="offboarding">Offboarding</option>
-            <option value="archived">Archived (left — kept in the archive)</option>
+            <option value="archived">Archived</option>
           </select>
         </div>
         <div className="field"><label>Personal number</label><input value={form.personalNumber || ''} onChange={(e) => set('personalNumber', e.target.value)} placeholder="e.g. 104523" /></div>

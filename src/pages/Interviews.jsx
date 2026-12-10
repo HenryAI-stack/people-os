@@ -439,7 +439,7 @@ export default function Interviews() {
               <div className="row-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 {it.faceToFace && <span className="badge good" title="Face-to-face meeting">🤝 Face-to-face</span>}
                 <span className="badge">{TYPE_LABEL[it.type] || it.type}</span>
-                <button className="btn ghost" onClick={(e) => { e.stopPropagation(); setEditing({ ...it }) }}>Edit</button>
+                <button className="btn ghost btn-edit" onClick={(e) => { e.stopPropagation(); setEditing({ ...it }) }}>Edit</button>
                 <button className="btn ghost danger" onClick={(e) => { e.stopPropagation(); handleDelete(it.id) }}>Delete</button>
               </div>
             </div>
