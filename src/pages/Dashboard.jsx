@@ -490,9 +490,12 @@ export default function Dashboard() {
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''))
     .slice(0, 5)
 
-  const annCol = eventColumn('anniversary', team.filter((r) => r.startDate),
+  // Anniversaries & birthdays: active direct reports only (on request) — not archived, on leave or
+  // offboarding. Records without a status count as active, as elsewhere.
+  const eventPeople = team.filter((r) => (r.status || 'active') === 'active')
+  const annCol = eventColumn('anniversary', eventPeople.filter((r) => r.startDate),
     (r) => prevAnniversary(r.startDate), (r) => nextAnniversary(r.startDate), acks)
-  const bdayCol = eventColumn('birthday', team.filter((r) => r.birthday),
+  const bdayCol = eventColumn('birthday', eventPeople.filter((r) => r.birthday),
     (r) => lastBirthday(r.birthday), (r) => nextBirthday(r.birthday), acks)
   const eventsOpen = annCol.open + bdayCol.open
   const eventCol = { loading, acks, busy: ackBusy, onToggle: toggleAck, onOpen: (p) => navigate(`/direct-reports/${p.id}`) }

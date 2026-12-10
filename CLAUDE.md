@@ -393,7 +393,7 @@ Browser (React SPA)
   conversation count and topic cloud (all-time history), and the Copilot export (archived counts as
   "not active": only with "Include people who aren't active"). Other statuses (`leave`,
   `offboarding`) only drop someone from active-only features (1:1 cadence, world map, schedule
-  preselection, leave staffing check, interview ranking). "Remove"/"Delete" on the roster still
+  preselection, leave staffing check, interview ranking, Dashboard anniversaries & birthdays). "Remove"/"Delete" on the roster still
   deletes the profile for good (its confirm points to Archive instead).
 - **Birthdays**: stored as a single `birthday` string on the direct report record — `'MM-DD'`
   when only the day/month are known (the common case; most people don't share their birth
@@ -411,7 +411,8 @@ Browser (React SPA)
   days-until badge (with `turning <age>` appended when the year is known) next to the existing
   anniversary chip. On `Dashboard.jsx`, anniversaries and birthdays share one "🎉 Anniversaries &
   birthdays" section laid out as two side-by-side columns (`.grid.cols-2`, which stacks to one
-  column under 760px), rendered via a shared `EventRow`. Each column lists the next 3 upcoming,
+  column under 760px), rendered via a shared `EventRow`. Only **active** direct reports are listed
+  (on request: `eventPeople`, status `active` or none — not archived, on leave or offboarding). Each column lists the next 3 upcoming,
   preceded by one greyed-out row (`opacity: 0.5`) for the most recent one that already passed —
   `lastBirthday()` in `birthdays.js` and a Dashboard-local `prevAnniversary()` (which skips
   anyone with no full year of tenure yet). "Today" counts as upcoming, not past. In the half-width
