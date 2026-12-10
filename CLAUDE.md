@@ -385,8 +385,9 @@ Browser (React SPA)
   team", `.archive-note`; archived rows have Restore + Delete only), every people dropdown
   (Interviews, Follow-ups, Accomplishments — except the person a record being edited is already
   linked to, labelled "(archived)", so saving never unlinks it; the Work Schedule's swap/assign
-  options, "Select employees" and its "Not listed" note), the Dashboard (`team`: stat count with
-  "· N archived", anniversaries/birthdays, follow-ups due soon, recent conversations), and the
+  options, "Select employees" and its "Not listed" note), the Dashboard (`team`: the "Direct reports" stat card counts only them, its line below splits
+  that number by status, e.g. "15 active · 1 on leave" — archived aren't mentioned, on request;
+  anniversaries/birthdays, follow-ups due soon, recent conversations), and the
   Interviews / Follow-ups lists (their records hidden; a "🗄️ Archived (N)" toolbar toggle, shown
   only when N > 0, switches the list to just those, with a `.tag-filter-bar` to go back).
   Deliberately unchanged: past work schedules (`scheduleMembers` uses the schedule's own

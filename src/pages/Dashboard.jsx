@@ -481,8 +481,14 @@ export default function Dashboard() {
   // conversations use `team`. (The conversation count and topic cloud stay all-time history.)
   const team             = reports.filter((r) => !isArchived(r))
   const ofArchived       = belongsToArchived(reports)
-  const archivedCount    = reports.length - team.length
-  const activeCount      = reports.filter((r) => r.status === 'active').length
+  // "Direct reports" card: the team (not archived) split by status, so the parts add up to the
+  // big number (on request; archived people aren't counted there at all). No status = active.
+  const STATUS_LABELS    = { active: 'active', leave: 'on leave', offboarding: 'offboarding' }
+  const statusCounts     = {}
+  for (const r of team) { const s = r.status || 'active'; statusCounts[s] = (statusCounts[s] || 0) + 1 }
+  const teamBreakdown    = [statusCounts.active ? `${statusCounts.active} active` : '',
+    ...Object.entries(statusCounts).filter(([s]) => s !== 'active').map(([s, n]) => `${n} ${STATUS_LABELS[s] || s}`)]
+    .filter(Boolean).join(' · ')
   const last30           = interviews.filter((i) => isWithinDays(i.date, 30)).length
   // Newest *conducted* first: 'YYYY-MM-DD' strings sort correctly as plain strings (no Date
   // parsing). Same day → most recently logged first; undated entries go last.
@@ -520,7 +526,7 @@ export default function Dashboard() {
       {error && <div style={{ color:'var(--bad)', fontSize:13, marginBottom:20, padding:'10px 14px', background:'rgba(217,113,106,0.1)', borderRadius:8 }}>Couldn't load data — {error}</div>}
 
       <div className="grid cols-3">
-        <div className="card stat-card"><div className="label">Direct reports</div><div className="value">{loading ? '–' : team.length}</div><div className="sub">{loading ? '' : `${activeCount} active${archivedCount ? ` · ${archivedCount} archived` : ''}`}</div></div>
+        <div className="card stat-card"><div className="label">Direct reports</div><div className="value">{loading ? '–' : team.length}</div><div className="sub">{loading ? '' : teamBreakdown}</div></div>
         <div className="card stat-card"><div className="label">Logged conversations</div><div className="value">{loading ? '–' : interviews.length}</div><div className="sub">{loading ? '' : `${last30} in the last 30 days`}</div></div>
         <div className="card stat-card"><div className="label">Notes saved</div><div className="value">{loading ? '–' : notes.length}</div><div className="sub">{loading ? '' : `${notes.filter((n) => n.pinned).length} pinned`}</div></div>
       </div>
