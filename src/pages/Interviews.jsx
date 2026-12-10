@@ -548,7 +548,10 @@ function InterviewForm({ initial, reports, items, onCancel, onSave }) {
   }
 
   async function submit(e) {
-    e.preventDefault(); setSaving(true); setError('')
+    e.preventDefault()
+    // Date is mandatory (on request): an undated entry counts on the Dashboard but in no dated view.
+    if (!form.date) { setError('Please pick a date.'); return }
+    setSaving(true); setError('')
     try { await onSave(form) }
     catch (err) { setError(err.message || 'Save failed.'); setSaving(false) }
   }
@@ -610,7 +613,7 @@ function InterviewForm({ initial, reports, items, onCancel, onSave }) {
         )}
         <div className="field">
           <label>Date</label>
-          <input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} />
+          <input type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} />
         </div>
         <div className="field">
           <label>Summary</label>

@@ -433,7 +433,10 @@ function InterviewForm({ initial, onCancel, onSave, title='Log interview', previ
   }, [previousInterviews])
 
   async function submit(e) {
-    e.preventDefault(); setSaving(true); setError('')
+    e.preventDefault()
+    // Date is mandatory (on request): an undated entry counts on the Dashboard but in no dated view.
+    if (!form.date) { setError('Please pick a date.'); return }
+    setSaving(true); setError('')
     try { await onSave(form) }
     catch (err) { setError(err.message||'Save failed.'); setSaving(false) }
   }
@@ -489,7 +492,7 @@ function InterviewForm({ initial, onCancel, onSave, title='Log interview', previ
             </label>
           </div>
         </div>
-        <div className="field"><label>Date</label><input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} /></div>
+        <div className="field"><label>Date</label><input type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} /></div>
         <div className="field"><label>Summary</label><textarea value={form.summary} onChange={(e) => set('summary', e.target.value)} placeholder="What was discussed?" /></div>
         <div className="field">
           <label style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
