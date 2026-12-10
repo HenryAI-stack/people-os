@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { DraggableModal } from '../components/DraggableModal.jsx'
 import { interviewsStore, directReportsStore } from '../lib/dataStore'
-import { belongsToArchived, pickablePeople, personLabel } from '../lib/archive.js'
+import { belongsToArchived, pickablePeople, personLabel, isArchived } from '../lib/archive.js'
 import { generateTags, generateTakeaways } from '../lib/autoTags.js'
 import { splitTags, tagKey, hasTag } from '../lib/interviewTags.js'
 
@@ -84,9 +84,11 @@ function computeStats(items, reports, weeks, today = new Date()) {
     return { start, end: addDays(start, 6), count: 0 }
   })
 
-  // Person ranking: direct reports only (externals like hiring candidates would
-  // flood the "fewest" list). Matching mirrors cadence.js: personId, or a
-  // case-insensitive name match for older name-only interviews.
+  // Person ranking: active direct reports only (externals like hiring candidates would
+  // flood the "fewest" list; archived people, or those on leave / offboarding, aren't listed —
+  // their interviews still count in the totals and the chart). Matching mirrors cadence.js:
+  // personId, or a case-insensitive name match for older name-only interviews.
+  const isActive = (r) => (r.status || 'active') === 'active' && !isArchived(r)
   const byId = new Map(reports.map((r) => [r.id, r]))
   const byName = new Map(reports.map((r) => [r.name?.trim().toLowerCase(), r]))
   const perPerson = new Map()
@@ -102,6 +104,7 @@ function computeStats(items, reports, weeks, today = new Date()) {
 
     const report = byId.get(iv.personId) || (iv.person && byName.get(iv.person.trim().toLowerCase()))
     if (!report) { if (iv.person) external++; continue }
+    if (!isActive(report)) continue
     const entry = perPerson.get(report.id) || { report, count: 0, last: null }
     entry.count++
     if (!entry.last || iv.date > entry.last) entry.last = iv.date
@@ -111,7 +114,7 @@ function computeStats(items, reports, weeks, today = new Date()) {
   // Active reports with zero interviews in the period belong in the ranking too —
   // they're exactly who "fewest" should surface.
   for (const r of reports) {
-    if (r.status === 'active' && !perPerson.has(r.id)) perPerson.set(r.id, { report: r, count: 0, last: null })
+    if (isActive(r) && !perPerson.has(r.id)) perPerson.set(r.id, { report: r, count: 0, last: null })
   }
 
   const ranked = [...perPerson.values()]
@@ -126,8 +129,8 @@ function computeStats(items, reports, weeks, today = new Date()) {
   const shown = new Set(mostList.map((e) => e.report.id))
   const fewestList = fewest.filter((e) => !shown.has(e.report.id)).slice(0, 5)
 
-  const activeCount = reports.filter((r) => r.status === 'active').length
-  const covered = ranked.filter((e) => e.count > 0 && e.report.status === 'active').length
+  const activeCount = reports.filter(isActive).length
+  const covered = ranked.filter((e) => e.count > 0).length
 
   return {
     buckets,

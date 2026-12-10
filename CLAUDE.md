@@ -388,7 +388,8 @@ Browser (React SPA)
   only when N > 0, switches the list to just those, with a `.tag-filter-bar` to go back).
   Deliberately unchanged: past work schedules (`scheduleMembers` uses the schedule's own
   `memberIds`, so months they worked still show them, as do the Excel/PDF/email), the
-  Accomplishments monthly log and its email, the interview statistics panel, the Dashboard's
+  Accomplishments monthly log and its email, the interview statistics panel's totals and chart (its
+  Most/Fewest lists show active reports only), the Dashboard's
   conversation count and topic cloud (all-time history), and the Copilot export (archived counts as
   "not active": only with "Include people who aren't active"). Other statuses (`leave`,
   `offboarding`) only drop someone from active-only features (1:1 cadence, world map, schedule
@@ -471,9 +472,10 @@ Browser (React SPA)
   try/catch). It follows the page's Type filter but ignores the search box. Shows: this week vs last
   week, total + Ø/week + peak week, active reports covered; a Monday–Sunday weekly bar chart (plain
   CSS flex bars, `.iv-*` classes in `styles.css`, ISO week labels); and "Most" / "Fewest interviews"
-  lists (top 5 each, never the same person in both). Ranking counts direct reports only (matched by
-  `personId` or case-insensitive name, like `cadence.js`); active reports with zero interviews in the
-  period are included so they surface under "Fewest"; externals count toward totals only.
+  lists (top 5 each, never the same person in both). Ranking lists **active direct reports only**
+  (on request: not archived, not on leave/offboarding; matched by `personId` or case-insensitive name,
+  like `cadence.js`); active reports with zero interviews in the period are included so they surface
+  under "Fewest"; externals and non-active reports count toward the totals and chart only.
   Future-dated entries are excluded (scheduled, not conducted). Date math is split-string + local
   `Date`, same as `cadence.js`.
 - **Collapsible Dashboard sections**: every section (24/7 on duty, Follow-ups due soon, Anniversaries &
