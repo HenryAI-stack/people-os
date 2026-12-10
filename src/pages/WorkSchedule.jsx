@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { directReportsStore, schedulesStore } from '../lib/dataStore'
 import { Avatar } from './DirectReports.jsx'
 import { CENTERS, getCenter, generateSchedule, computeWorkHistory, weekStart, SHIFT_HOURS, MAX_WEEKLY_HOURS, centerHours, centerHoursForMonth,
@@ -14,7 +15,8 @@ import { isArchived } from '../lib/archive.js'
 import { sendScheduleEmailNow, SCHEDULE_ACTIONS_URL } from '../lib/githubActions.js'
 import { DraggableModal } from '../components/DraggableModal.jsx'
 import { leaveOn, leaveMap, leaveType, leaveList, addLeave, removeLeaveDay, nextDate, LEAVE_TYPES } from '../lib/leave.js'
-import { fmtLeaveRange } from '../components/LeaveEditor.jsx'
+import { fmtLeaveRange, blockedMessage, LeaveSavedModal } from '../components/LeaveEditor.jsx'
+import { dutyConflicts } from '../lib/leaveCoverage.js'
 
 // "Upload to SharePoint" target: this site's default document library (Shared Documents) → "Work schedule" folder.
 const SHAREPOINT_SITE   = 'https://ul.sharepoint.com/sites/GRPGlobal247CoreOperations'
@@ -63,7 +65,16 @@ function todayDate() {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function WorkSchedule() {
-  const [month,       setMonth]       = useState(todayMonth())
+  // Opened from the vacation confirmation (LeaveSavedModal): { month, uploadReminder } in the route state.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const navState = location.state || {}
+  const navMonth = /^\d{4}-\d{2}$/.test(navState.month || '') ? navState.month : null
+  const [month,       setMonth]       = useState(navMonth || todayMonth())
+  // "Upload the changed schedule to SharePoint" banner after leave took someone off their duty days.
+  const [uploadReminder, setUploadReminder] = useState(() => navMonth && navState.uploadReminder
+    ? { month: navMonth, text: navState.uploadReminder } : null)
+  const [leaveDone,   setLeaveDone]   = useState(null)  // LeaveSavedModal after 🌴/🤒 in ShiftModal
   const [allPeople,   setAllPeople]   = useState([])  // every direct report; the schedule's own are `people` below
   const [schedule,    setSchedule]    = useState(null)  // { id, month, assignments, fairnessSnapshot }
   const [loading,     setLoading]     = useState(true)
@@ -142,6 +153,9 @@ export default function WorkSchedule() {
   }
 
   useEffect(() => { load() }, [month])
+  useEffect(() => {
+    if (location.state) navigate(location.pathname, { replace: true, state: null })
+  }, [])
 
   // ── Auto-generate ────────────────────────────────────────────────────────
   // Step 0 (regenerate only, on request): which center — one of CENTERS or 'all' (RegenerateScopeModal).
@@ -330,19 +344,35 @@ export default function WorkSchedule() {
   const [leaveSaving, setLeaveSaving] = useState(false)
   async function savePersonLeave(personId, nextLeave) {
     const person = allPeople.find((p) => p.id === personId)
-    if (!person) return
+    if (!person) return false
     setLeaveSaving(true); setError('')
     try {
       const saved = await directReportsStore.upsert({ ...person, leave: nextLeave })
       setAllPeople((list) => list.map((p) => p.id === personId ? saved : p))
-    } catch (e) { setError(e.message) }
+      return true
+    } catch (e) { setError(e.message); return false }
     finally { setLeaveSaving(false) }
   }
   async function markLeave(date, center, personId, type) {
     const person = allPeople.find((p) => p.id === personId)
-    if (!person) return
+    if (!person) return false
     clearAssignment(date, center, personId)
-    await savePersonLeave(personId, addLeave(person, { from: date, to: date, type }))
+    return savePersonLeave(personId, addLeave(person, { from: date, to: date, type }))
+  }
+  // ShiftModal's 🌴 / 🤒: vacation needs someone else on duty that day (leaveCoverage.js), else the
+  // modal stays open with the error. Otherwise the shift is cleared, the leave saved, and
+  // LeaveSavedModal confirms it with the reminder to upload the new schedule to SharePoint.
+  async function requestLeave(m, type) {
+    const person = allPeople.find((p) => p.id === m.personId)
+    if (!person || !schedule) return
+    const conflicts = dutyConflicts(person, [{ date: m.date, type }], [schedule], allPeople)
+      .filter((c) => c.center === m.center)
+    const blocked = conflicts.filter((c) => c.blocked)
+    if (blocked.length) { setShiftModal({ ...m, error: blockedMessage(person, blocked) }); return }
+    setShiftModal(null)
+    if (!(await markLeave(m.date, m.center, m.personId, type))) return
+    setUploadReminder({ month, text: `${leaveType(type).label.toLowerCase()} for ${person.name}` })
+    setLeaveDone({ person, added: [{ date: m.date, type }], conflicts })
   }
   async function unmarkLeaveDay(date, personId) {
     const person = allPeople.find((p) => p.id === personId)
@@ -474,6 +504,7 @@ export default function WorkSchedule() {
     const msg = teamsMessage(month, res, calendar.ok && calendar.failed === 0)
     const copied = await copyRichText(msg.html, msg.text)
     setTeamsPost({ ...msg, webUrl: res.webUrl, name: res.name, replaced: res.replaced, access: access.status, calendar, copied })
+    setUploadReminder((r) => r?.month === month ? null : r)  // uploaded: the reminder is done
   }
 
   // ── Derived data ─────────────────────────────────────────────────────────
@@ -673,6 +704,18 @@ export default function WorkSchedule() {
           )}
         </div>
       </div>
+
+      {uploadReminder?.month === month && schedule && !loading && (
+        <div className="app-banner warn no-print">
+          <span>☁️ <strong>Schedule changed</strong> ({uploadReminder.text}). Upload the new schedule to our SharePoint site so the team sees it.</span>
+          <span style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+            <button className="btn primary" onClick={handleUploadSharePoint} disabled={uploadingSp}>
+              {uploadingSp ? '⏳ Uploading…' : '☁️ Upload to SharePoint'}
+            </button>
+            <button className="btn ghost" onClick={() => setUploadReminder(null)}>Dismiss</button>
+          </span>
+        </div>
+      )}
 
       {loading && <div className="empty-state">Loading…</div>}
       {!loading && candidates.length === 0 && (
@@ -938,9 +981,13 @@ export default function WorkSchedule() {
             setShiftModal(null)
           }}
           onRemove={() => { clearAssignment(shiftModal.date, shiftModal.center, shiftModal.personId); setShiftModal(null) }}
-          onLeave={async (type) => { const m = shiftModal; setShiftModal(null); await markLeave(m.date, m.center, m.personId, type) }}
+          onLeave={(type) => requestLeave(shiftModal, type)}
           onNoShow={(value) => { setNoShow(shiftModal.date, shiftModal.center, shiftModal.personId, value); setShiftModal(null) }}
         />
+      )}
+
+      {leaveDone && (
+        <LeaveSavedModal {...leaveDone} onClose={() => setLeaveDone(null)} onUpload={handleUploadSharePoint} />
       )}
 
       {/* ── Comment modal ── */}
@@ -1044,6 +1091,7 @@ function ShiftModal({ shift, center, candidates, assignments, stats, onClose, on
 
   return (
     <DraggableModal title={current ? 'Change shift' : 'Assign shift'} onClose={onClose} maxWidth={440}>
+      {shift.error && <div className="leave-check is-blocked" style={{ marginTop:0, marginBottom:14 }}>⛔ <strong>{shift.error}</strong></div>}
       <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:13, color:'var(--text-dim)', marginBottom:14, flexWrap:'wrap' }}>
         <img className="ws-tab-flag" src={flagUrl(center.country)} alt={center.country} />
         <strong style={{ color:'var(--text)' }}>{center.label}</strong>
@@ -1110,7 +1158,7 @@ function ShiftModal({ shift, center, candidates, assignments, stats, onClose, on
           <span style={{ fontSize:12.5, color:'var(--text-dim)' }}>Not working that day?</span>
           {['vacation', 'sick'].map((k) => (
             <button key={k} type="button" className="btn ghost" style={{ fontSize:12.5 }} onClick={() => onLeave(k)}
-              title={`Removes the shift and records ${LEAVE_TYPES[k].label.toLowerCase()} in ${current.personName}'s profile (counts as a worked day)`}>
+              title={`Removes the shift and records ${LEAVE_TYPES[k].label.toLowerCase()} in ${current.personName}'s profile (counts as a worked day)${k === 'vacation' ? '. Needs someone else on duty that day.' : ''}`}>
               {LEAVE_TYPES[k].icon} {LEAVE_TYPES[k].label}
             </button>
           ))}

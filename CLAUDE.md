@@ -643,6 +643,22 @@ Browser (React SPA)
   shift wins over leave there. Leave is read live from the person, not snapshotted on the schedule, so
   editing old leave changes past history too (intended: it should reflect the truth). The person's
   `status: 'leave'` is unrelated and still just means "on long leave" (unticked by default).
+  **Leave vs the saved schedule (on request):** `src/lib/leaveCoverage.js` (pure) checks newly added
+  leave days (`addedLeaveDays(before, after)`) against every saved schedule: `dutyConflicts()` lists
+  the person's non-cleared shifts on those days and who else covers each (same center + day, `isWorked`,
+  not on leave themselves). **Vacation needs at least one other person on duty** (`NEEDS_COVER`): with
+  nobody, it's refused ("Vacation cannot be granted: …", `blockedMessage()` in `LeaveEditor.jsx`).
+  Sick/other leave is never refused, an uncovered day is only flagged. Where: `LeaveEditor` checks the
+  picked range live (red error, "+ Add" disabled; green "covered by …" note otherwise); `LeaveModal`'s
+  Save re-checks with fresh people + schedules, saves the leave, then `clearDutyDays()` takes the person
+  off those days (`cleared: true`, like "Remove from this day"; one `schedulesStore.upsert` per changed
+  month, in sequence). `ShiftModal`'s 🌴/🤒 go through `requestLeave()`: a refused vacation keeps the
+  modal open with the error. Both then show `LeaveSavedModal` (added days, duty days removed + who
+  covers, months without a schedule yet, a SharePoint upload reminder). From the person page its
+  "🗓️ Open Work Schedule · <month>" navigates with route state `{ month, uploadReminder }`; the Work
+  Schedule opens that month and shows an amber "Schedule changed — upload" banner (`uploadReminder`,
+  cleared after a successful upload or Dismiss; the route state is dropped on mount). On the Work
+  Schedule the modal offers "☁️ Upload to SharePoint now" instead.
 - **No-show (`WorkSchedule.jsx`)**: someone scheduled who didn't turn up. Stored on the *assignment*
   (`noShow: true`), not on the person like leave, because it's about one planned shift and must not
   count as worked (unlike sick days). `ShiftModal`'s "🚷 No-show" button (next to Vacation / Sick
@@ -945,6 +961,8 @@ src/
     holidays.js        Hardcoded PL/IN/MX holiday tables + date helpers used by the generator
     leave.js           Vacation / sick / other leave on direct reports (`leave` ranges): lookups,
                        add/merge, remove, remove-one-day — used by the generator, exports and UI
+    leaveCoverage.js   New leave vs saved schedules: duty days, who covers, vacation refused when
+                       nobody else is on duty, clearing the person off those days (pure)
     onDuty.js          getShiftTimeline — who's on 24/7 duty now / before / next, from saved
                        schedules + each center's local shift hours (Dashboard); shiftWindow()
                        (one center-day's shift as UTC instants) is shared with onDutyCalendar.js
