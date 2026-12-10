@@ -39,7 +39,7 @@ Code: `lib/handler.js` (all logic), `api/chat.js` (Vercel entry point),
    | Name | Value |
    |---|---|
    | `OPENROUTER_API_KEY` | A **new** key from <https://openrouter.ai/keys> (see step 4 — the old one was public in the bundle) |
-   | `FIREBASE_PROJECT_ID` | Your Firebase project ID (Firebase console → ⚙ Project settings → *Project ID*, e.g. `people-os-xxxxx`) — same value as the `VITE_FIREBASE_PROJECT_ID` secret |
+   | `FIREBASE_PROJECT_ID` | Your Firebase project ID (Firebase console → ⚙ Project settings → *Project ID*, e.g. `people-os-xxxxx`) — same value as the `VITE_FIREBASE_PROJECT_ID` secret. Comma-separated for several apps sharing this proxy, e.g. `people-os-xxxxx,recruit-os-xxxxx` (RecruitOS) |
    | `ALLOWED_EMAIL` | The Google account you sign in to PeopleOS with — same as `VITE_ALLOWED_EMAIL` |
    | `OPENROUTER_MODEL` | *Optional.* Overrides the model the app asks for (handy when a slug is retired — change it here, no app rebuild) |
    | `ALLOWED_ORIGINS` | *Optional.* Comma-separated origins allowed to call it. Default: `https://henryai-stack.github.io, https://cloudplay.at, https://www.cloudplay.at`, plus `localhost:5173/4173` for dev |

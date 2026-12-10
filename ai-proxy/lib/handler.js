@@ -74,10 +74,11 @@ export function createHandler({
     // POST = chat completion; GET = health check (Settings → Connections), same auth.
     if (req.method !== 'POST' && req.method !== 'GET') return fail(405, 'Use POST.', 'method')
 
-    const projectId = env.FIREBASE_PROJECT_ID
+    // One or more Firebase projects (comma-separated): PeopleOS and RecruitOS share this proxy.
+    const projectIds = listEnv(env.FIREBASE_PROJECT_ID, [])
     const allowedEmail = (env.ALLOWED_EMAIL || '').trim().toLowerCase()
     const apiKey = env.OPENROUTER_API_KEY
-    if (!projectId || !allowedEmail || !apiKey) {
+    if (!projectIds.length || !allowedEmail || !apiKey) {
       return fail(500,
         'AI proxy is not configured — set FIREBASE_PROJECT_ID, ALLOWED_EMAIL and OPENROUTER_API_KEY in Vercel.',
         'config')
@@ -91,10 +92,12 @@ export function createHandler({
     let claims
     try {
       ;({ payload: claims } = await jwtVerify(idToken, jwks, {
-        issuer: `https://securetoken.google.com/${projectId}`,
-        audience: projectId,
+        issuer: projectIds.map((id) => `https://securetoken.google.com/${id}`),
+        audience: projectIds,
         algorithms: ['RS256'],
       }))
+      // Issuer and audience must name the same project (jose checks each against the list separately).
+      if (claims.iss !== `https://securetoken.google.com/${claims.aud}`) throw new Error('iss/aud mismatch')
     } catch {
       return fail(401, 'Sign-in token is invalid or expired — reload PeopleOS and try again.', 'auth')
     }

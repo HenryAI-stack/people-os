@@ -1257,7 +1257,7 @@ the server-side `OPENROUTER_API_KEY`. Added because the company laptop's network
 provider — `cloudplay.at` is **not** on Cloudflare, hence Vercel rather than a Cloudflare Worker).
 Checks, in order: CORS origin (`ALLOWED_ORIGINS`, default github.io + cloudplay.at + localhost),
 config present, Firebase ID token verified with `jose` against Google's securetoken JWKS
-(issuer/audience = `FIREBASE_PROJECT_ID`), `email_verified` and email == `ALLOWED_EMAIL`
+(issuer/audience = `FIREBASE_PROJECT_ID`, a comma-separated list since RecruitOS shares the proxy; issuer and audience must name the same project), `email_verified` and email == `ALLOWED_EMAIL`
 (case-insensitive) — the same single-account rule as `auth.js`. It forwards only
 `model`/`max_tokens` (capped at 4000)/`messages`, rewrites an upstream 401 to 502 (proxy key
 problem, not the user's sign-in) and passes other statuses through. `GET` (after the same auth) is a free
