@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { directReportsStore, interviewsStore } from '../lib/dataStore'
+import { directReportsStore, interviewsStore, deleteFile } from '../lib/dataStore'
 import { lastOneOnOne, cadenceBadge } from '../lib/cadence.js'
 import { resizeImage } from '../lib/imageUtils'
 import { getCountryCode, flagUrl } from '../lib/locationFlag.js'
@@ -69,7 +69,12 @@ export default function DirectReports() {
       : `Delete ${p?.name || 'this direct report'} permanently?\n\nIf they left the team, use "🗄️ Archive" on their profile instead: it keeps the profile and all interviews, and you can restore them later.`
     if (!confirm(msg)) return
     setError('')
-    try { await directReportsStore.remove(id); load() }
+    try {
+      await directReportsStore.remove(id)
+      // A CV handed over from RecruitOS lives in its own file — don't leave it behind
+      if (p?.cv?.path) await deleteFile(p.cv.path, `chore: delete CV of ${id}`).catch((e) => console.warn('CV delete failed', e))
+      load()
+    }
     catch (e) { setError('Delete failed: ' + e.message) }
   }
 

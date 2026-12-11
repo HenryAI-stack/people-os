@@ -10,6 +10,7 @@ import { chat } from '../lib/ai.js'
 import { DraggableModal } from '../components/DraggableModal.jsx'
 import { LeaveModal } from '../components/LeaveEditor.jsx'
 import { isArchived, archivedPerson, fmtArchivedAt } from '../lib/archive.js'
+import { openCv } from '../lib/cv.js'
 
 const INTERVIEW_TYPES = {
   '1:1': '1:1', skip_level: 'Skip-level', hiring: 'Hiring interview',
@@ -109,6 +110,8 @@ export default function PersonDetail() {
   const [summaryErr,     setSummaryErr]     = useState('')
   const [archiving,      setArchiving]      = useState(false)
   const [archiveErr,     setArchiveErr]     = useState('')
+  const [cvBusy,         setCvBusy]         = useState(false)
+  const [cvErr,          setCvErr]          = useState('')
   const [moved,          setMoved]          = useState(null)  // 'archived' | 'restored' after a Status change in Edit profile
 
   async function load() {
@@ -214,6 +217,8 @@ export default function PersonDetail() {
         </div>
       )}
 
+      {cvErr && <div style={{ color:'var(--bad)', fontSize:13, marginBottom:12, padding:'8px 12px', background:'rgba(217,113,106,0.1)', borderRadius:8 }}>⚠️ {cvErr}</div>}
+
       {/* Person header */}
       <div className="card person-header" style={{ display:'flex', alignItems:'center', gap:20, marginBottom:24 }}>
         <Avatar photo={person.photo} name={person.name} size={64} />
@@ -227,6 +232,9 @@ export default function PersonDetail() {
             {person.level && <Chip label="Level" value={person.level} />}
             {person.email && <Chip label="Email" value={person.email} />}
             {person.personalNumber && <Chip label="Personal no." value={person.personalNumber} />}
+            {person.phone && <Chip label="Phone" value={person.phone} />}
+            {person.mobile && <Chip label="Mobile" value={person.mobile} />}
+            {person.address && <Chip label="Address" value={person.address} />}
             {person.startDate && (
               <div style={{ display:'flex', alignItems:'center', gap:6 }}>
                 <Chip label="Since" value={person.startDate} />
@@ -253,6 +261,14 @@ export default function PersonDetail() {
         <div className="profile-actions">
           <button className="btn primary btn-edit" style={{ fontSize:13, padding:'7px 14px' }} onClick={() => setEditingProfile(true)}>Edit profile</button>
           <button className="btn ghost" onClick={() => setEditingLeave(true)} title="Vacation & sick days">🌴 Vacation</button>
+          {person.cv?.path && (
+            <button className="btn ghost" disabled={cvBusy} title={`${person.cv.filename || 'CV'} (from RecruitOS)`}
+              onClick={async () => {
+                setCvBusy(true); setCvErr('')
+                try { await openCv(person.cv) } catch (err) { setCvErr(err.message || 'Could not open the CV.') }
+                setCvBusy(false)
+              }}>{cvBusy ? '⏳ CV…' : '📄 CV'}</button>
+          )}
           {isArchived(person)
             ? <button className="btn ghost" disabled={archiving} onClick={() => handleArchive(false)} title="Back to your current team, with all interviews">♻️ Restore</button>
             : <button className="btn ghost" disabled={archiving} onClick={() => handleArchive(true)} title="Left the team? Keep everything, but hide them from lists and dropdowns">{archiving ? 'Archiving…' : '🗄️ Archive'}</button>}
