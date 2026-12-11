@@ -144,6 +144,16 @@ Browser (React SPA)
   cache (`_cache` / `CACHE_TTL`) keyed by filename that writes update in place;
   `list({ fresh: true })` bypasses it. Records get
   `id` (`crypto.randomUUID()`), `createdAt`, `updatedAt` stamped automatically.
+- **People handed over from RecruitOS** (on request, Dec 2026): RecruitOS's "Send to PeopleOS" writes
+  straight into this data repo with `VITE_ENCRYPTION_SECRET` (Max enters it once in RecruitOS's
+  Settings). The person record in `direct-reports.json` gets `source: 'recruit-os'`,
+  `recruitCandidateId`, extra `phone`/`mobile`/`address` (shown as chips in `PersonDetail.jsx`) and
+  `cv: { path, filename, mimeType, size }`. The CV is a separate file `cvs/<personId>.bin`: raw bytes
+  of CryptoJS's OpenSSL output of `[u32 header length][JSON {filename, mimeType}][file bytes]`,
+  read by `src/lib/cv.js` (`openCv`: PDF in a new tab, others download) via `dataStore.readFileBytes`.
+  recruit-os `src/lib/peopleOs.js` writes that format: change both together. Deleting a person
+  also deletes their CV file (`deleteFile`). ReportForm keeps unknown fields, so editing the
+  profile doesn't drop them.
 - **Encryption**: `src/lib/crypto.js` — `encrypt`/`decrypt` via `CryptoJS.AES` using
   `VITE_ENCRYPTION_SECRET` as the passphrase. **This secret must never change once real data
   exists** — there's no migration path, old data just becomes unreadable. `decrypt` swallows

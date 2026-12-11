@@ -75,6 +75,31 @@ export async function writeCollection(filename, items, sha, message) {
   return newSha
 }
 
+/** A file's raw bytes (any size, e.g. a CV under cvs/), or null if it doesn't exist. */
+export async function readFileBytes(path) {
+  const res = await fetch(`${API_BASE}/${path}?ref=${BRANCH}`, {
+    headers: { ...headers(), Accept: 'application/vnd.github.raw+json' },
+    cache: 'no-store',
+  })
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`GitHub read failed (${res.status}): ${await res.text()}`)
+  return new Uint8Array(await res.arrayBuffer())
+}
+
+/** Deletes a file (e.g. a person's CV); a missing file is fine. */
+export async function deleteFile(path, message) {
+  const meta = await fetch(`${API_BASE}/${path}?ref=${BRANCH}&_=${Date.now()}`, { headers: headers(), cache: 'no-store' })
+  if (meta.status === 404) return
+  if (!meta.ok) throw new Error(`GitHub read failed (${meta.status})`)
+  const { sha } = await meta.json()
+  const res = await fetch(`${API_BASE}/${path}`, {
+    method: 'DELETE',
+    headers: { ...headers(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: message || `chore: delete ${path}`, sha, branch: BRANCH }),
+  })
+  if (!res.ok && res.status !== 404) throw new Error(`GitHub delete failed (${res.status})`)
+}
+
 export function makeStore(filename) {
   return {
     // { fresh: true } skips the 60s cache — for data another window may have just written
