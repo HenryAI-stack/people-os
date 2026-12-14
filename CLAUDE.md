@@ -551,7 +551,9 @@ Browser (React SPA)
   (14 Aug, 28 Dec) and Easter Sunday. Add later years from that calendar too. 2027 `IN` is still the
   old generic list, marked provisional. `MX` = LFT Art. 74 federal rest days plus Nov 2 (Día de
   Muertos), Dec 12 (Day of the Virgin of Guadalupe, a UL holiday, from 2026), Dec 24 (Christmas Eve)
-  and Dec 31 (New Year's Eve), company days off. Key rota rules, encoded in `generateSchedule`:
+  and Dec 31 (New Year's Eve), company days off. **From 2027 `MX` is the company's Mexico calendar**
+  (supplied by the user), which also has Holy Thursday, Good Friday, Mother's Day (10 May) and 15 Sep;
+  add later years from that calendar too. Key rota rules, encoded in `generateSchedule`:
   weekdays need ≥2 people, weekends/holidays exactly 1; **work history (Rule 7)**: `WorkSchedule.jsx`
   passes *every* saved schedule as `generateSchedule`'s 5th param `pastSchedules`, and
   `computeWorkHistory(schedules, beforeMonth)` counts what's actually saved for months before this

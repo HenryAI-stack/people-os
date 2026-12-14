@@ -110,9 +110,13 @@ export const HOLIDAYS = {
     '2026-11-16': 'Revolution Day', '2026-12-12': 'Day of the Virgin of Guadalupe',
     '2026-12-24': 'Christmas Eve', '2026-12-25': 'Christmas Day',
     '2026-12-31': "New Year's Eve",
-    // 2027
+    // 2027 — company calendar (intranet "Holiday Calendar" → MX, on request, Dec 2026).
+    // Adds Holy Thursday, Good Friday, Mother's Day and 15 Sep (Independence Day eve) to
+    // the days above; 2 Nov is "All Souls Day" there.
     '2027-01-01': 'New Year', '2027-02-01': 'Constitution Day',
-    '2027-03-15': 'Benito Juárez Birthday', '2027-05-01': 'Labour Day',
+    '2027-03-15': 'Benito Juárez Birthday', '2027-03-25': 'Holy Thursday',
+    '2027-03-26': 'Good Friday', '2027-05-01': 'Labour Day',
+    '2027-05-10': "Mother's Day", '2027-09-15': 'Independence Day',
     '2027-09-16': 'Independence Day', '2027-11-02': 'Día de Muertos',
     '2027-11-15': 'Revolution Day', '2027-12-12': 'Day of the Virgin of Guadalupe',
     '2027-12-24': 'Christmas Eve', '2027-12-25': 'Christmas Day',
