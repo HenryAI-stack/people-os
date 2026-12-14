@@ -504,7 +504,18 @@ Browser (React SPA)
   sideways on long histories, hover/tap/focus a month for a tooltip with each type's dates); and
   "Dates" — every date per type, newest first (24 shown, "+ N more"). A date chip closes the modal
   and expands that interview in the list. Future-dated and undated entries are only counted in a
-  note. Each type has a **fixed** colour (`--ivt-1` = 1:1 … `--ivt-6` = team meeting, the
+  note. **Team meetings count too (on request):** they're logged with free text in `person` (a
+  participant list like "Shankar S, Sakshi Sharma and Sid Agasti", a team name like "OPS Team", or
+  nothing with the team in the title, "Weekly - 24/7 Core operations"), so most never reach the person
+  page's list. `src/lib/teamMeetings.js`'s pure `teamMeetingsFor(person, interviews, people)` finds
+  them: linked directly; named among the participants (split on , ; & + "and"; tolerant of a short
+  first name "Sid" = "Sidharth", first name only, one-letter typos "Darseh" = "Derseh" — but only
+  when no other direct report fits that participant as well, a tie counts for nobody); or logged for
+  the person's `team` (whole `person` = team name, "team" suffix ignored; or empty `person` and the
+  title contains the team name) on/after their `startDate`. `load()` keeps those not already in the
+  list as `teamMeetings` and passes them to the modal, which counts them everywhere; their date chips
+  carry ↗ and open the Interviews page (`state: { expandInterview }`), and a note says how many came
+  in by participant / by team. The person page's own list is unchanged. Each type has a **fixed** colour (`--ivt-1` = 1:1 … `--ivt-6` = team meeting, the
   `INTERVIEW_TYPES` order; unknown types `--ivt-other`), separate dark/light steps under `.ivs` /
   `body.light .ivs` in `styles.css`; the set was checked for colour-blind separation on both card
   surfaces — keep the order if you change them. Light-mode hues are below 3:1 contrast, which is
@@ -1012,6 +1023,8 @@ src/
                        against what's there (pure; msGraph.js's syncOnDutyCalendar() writes them)
     interviewTags.js   splitTags/tagKey/hasTag/computeTagCloud — interview tag parsing shared by
                        the Dashboard tag cloud and the Interviews page's tag filter
+    teamMeetings.js    teamMeetingsFor() — team meetings a direct report took part in (participant
+                       names, fuzzy; or logged for their team), for PersonDetail's Statistics (pure)
     cadence.js         lastOneOnOne/cadenceBadge/isOverdue — 1:1 cadence derived from
                        interviews, used by Dashboard.jsx and DirectReports.jsx
     archive.js         isArchived/archivedPerson/syncArchivedAt/pickablePeople/personLabel/

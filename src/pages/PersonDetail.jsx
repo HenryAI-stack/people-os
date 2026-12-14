@@ -11,6 +11,7 @@ import { DraggableModal } from '../components/DraggableModal.jsx'
 import { LeaveModal } from '../components/LeaveEditor.jsx'
 import { isArchived, archivedPerson, fmtArchivedAt } from '../lib/archive.js'
 import { openCv } from '../lib/cv.js'
+import { teamMeetingsFor } from '../lib/teamMeetings.js'
 
 const INTERVIEW_TYPES = {
   '1:1': '1:1', skip_level: 'Skip-level', hiring: 'Hiring interview',
@@ -127,9 +128,18 @@ export function computePersonStats(interviews, today) {
 
 function daysAgoLabel(n) { return n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago` }
 
-function InterviewStatsModal({ person, interviews, onClose, onOpenInterview }) {
+// `teamMeetings`: [{ iv, via }] from lib/teamMeetings.js that aren't in the person's own list (they
+// name the person among the participants, or were logged for their team). They count like any other
+// entry; their date chips open the Interviews page, since the person page doesn't list them.
+function InterviewStatsModal({ person, interviews, teamMeetings = [], onClose, onOpenInterview, onOpenElsewhere }) {
   const today = todayDate()
-  const stats = useMemo(() => computePersonStats(interviews, today), [interviews, today])
+  const all   = useMemo(() => [...interviews, ...teamMeetings.map((t) => t.iv)], [interviews, teamMeetings])
+  const stats = useMemo(() => computePersonStats(all, today), [all, today])
+  const elsewhere = useMemo(() => new Set(teamMeetings.map((t) => t.iv.id)), [teamMeetings])
+  const teamDone  = teamMeetings.filter((t) => t.iv.date && t.iv.date <= today)
+  const byParticipant = teamDone.filter((t) => t.via === 'participant').length
+  const byTeam        = teamDone.filter((t) => t.via === 'team').length
+  const firstName = (person.name || '').trim().split(/\s+/)[0]
   const [tip,     setTip]     = useState(null)   // { i, x } — hovered / tapped month column
   const [showAll, setShowAll] = useState({})     // { [type]: true } — all date chips shown
   const wrapRef   = useRef(null)
@@ -292,9 +302,11 @@ function InterviewStatsModal({ person, interviews, onClose, onOpenInterview }) {
                     </div>
                     <div className="ivs-date-list">
                       {items.map((iv) => (
-                        <button type="button" key={iv.id} className="ivs-date" title={`${iv.title || '(untitled)'} — open`}
-                          onClick={() => onOpenInterview(iv.id)}>
+                        <button type="button" key={iv.id} className="ivs-date"
+                          title={`${iv.title || '(untitled)'} — ${elsewhere.has(iv.id) ? 'open on the Interviews page' : 'open'}`}
+                          onClick={() => (elsewhere.has(iv.id) ? onOpenElsewhere(iv.id) : onOpenInterview(iv.id))}>
                           {fmtDay(iv.date)}{iv.faceToFace && <span title="Face-to-face meeting"> 🤝</span>}
+                          {elsewhere.has(iv.id) && <span className="ivs-date-ext" aria-label="opens the Interviews page"> ↗</span>}
                         </button>
                       ))}
                       {!all && (
@@ -310,6 +322,15 @@ function InterviewStatsModal({ person, interviews, onClose, onOpenInterview }) {
           </>
         )}
 
+        {teamDone.length > 0 && (
+          <div className="ivs-note">
+            Includes {teamDone.length} team meeting{teamDone.length === 1 ? '' : 's'} from the Interviews page{': '}
+            {[
+              byParticipant > 0 && `${byParticipant} with ${firstName} among the participants`,
+              byTeam > 0 && `${byTeam} logged for the ${person.team} team`,
+            ].filter(Boolean).join(', ')}. Their dates (↗) open there.
+          </div>
+        )}
         {(stats.scheduled > 0 || stats.undated > 0) && (
           <div className="ivs-note">
             Not counted: {[
@@ -377,6 +398,7 @@ export default function PersonDetail() {
 
   const [person,         setPerson]         = useState(null)
   const [interviews,     setInterviews]     = useState([])
+  const [teamMeetings,   setTeamMeetings]   = useState([])  // team meetings not linked to this person (Statistics)
   const [followUps,      setFollowUps]      = useState([])
   const [loading,        setLoading]        = useState(true)
   const [error,          setError]          = useState('')
@@ -406,11 +428,14 @@ export default function PersonDetail() {
       if (!found) { setError('Person not found.'); setLoading(false); return }
       setPerson(found)
       setFollowUps(allFUs.filter((f) => f.personId === id || f.personId === found?.id))
-      setInterviews(allIvs.filter((iv) => {
+      const mine = allIvs.filter((iv) => {
         const nameMatch = iv.person?.trim().toLowerCase() === found.name?.trim().toLowerCase()
         const idMatch   = iv.personId === found.id
         return nameMatch || idMatch
-      }).sort((a, b) => (b.date || '').localeCompare(a.date || '')))
+      })
+      setInterviews(mine.sort((a, b) => (b.date || '').localeCompare(a.date || '')))
+      const mineIds = new Set(mine.map((iv) => iv.id))
+      setTeamMeetings(teamMeetingsFor(found, allIvs, people).filter((t) => !mineIds.has(t.iv.id)))
     } catch (e) { setError(e.message) }
     finally { setLoading(false) }
   }
@@ -660,7 +685,11 @@ export default function PersonDetail() {
       )}
 
       {/* Interview statistics modal */}
-      {showStats && <InterviewStatsModal person={person} interviews={interviews} onClose={() => setShowStats(false)} onOpenInterview={openInterviewFromStats} />}
+      {showStats && (
+        <InterviewStatsModal person={person} interviews={interviews} teamMeetings={teamMeetings}
+          onClose={() => setShowStats(false)} onOpenInterview={openInterviewFromStats}
+          onOpenElsewhere={(ivId) => navigate('/interviews', { state: { expandInterview: ivId } })} />
+      )}
 
       {/* Add interview modal */}
       {addingIv && <InterviewForm key="new" initial={{ ...EMPTY_INTERVIEW, person:person.name, date:todayDate() }} title={`Log interview - ${person.name}`} previousInterviews={interviews} personName={person.name} onCancel={() => setAddingIv(false)} onSave={handleSaveInterview} />}
