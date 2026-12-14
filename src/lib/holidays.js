@@ -73,14 +73,19 @@ export const HOLIDAYS = {
     '2026-10-02': 'Mahatma Gandhi Jayanti', '2026-10-21': 'Vijayadashami',
     '2026-11-01': 'Rajyotsava / Haryana Day', '2026-11-09': 'Diwali / Deepavali',
     '2026-11-10': 'Diwali / Deepavali', '2026-12-25': 'Christmas Day',
-    // 2027 — PROVISIONAL (old generic list): replace with the company calendar
-    // once 2027 is published on the intranet.
-    '2027-01-26': 'Republic Day', '2027-03-22': 'Holi',
-    '2027-03-26': 'Good Friday', '2027-04-14': 'Ambedkar Jayanti',
-    '2027-08-15': 'Independence Day', '2027-10-02': 'Gandhi Jayanti',
-    '2027-10-10': 'Dussehra', '2027-10-29': 'Diwali',
-    '2027-11-01': 'Haryana Day / Karnataka Rajyotsava',
-    '2027-11-14': 'Guru Nanak Jayanti', '2027-12-25': 'Christmas Day',
+    // 2027 — PROVISIONAL (on request, Dec 2026): the same 14 holidays as the 2026 company
+    // calendar, with 2027 dates for the moving festivals taken from the Karnataka
+    // government's 2027 list (DPAR 12 HHL 2026, 21 Nov 2026). Bakrid depends on the moon
+    // sighting. Diwali = Naraka Chaturdashi (28 Oct) + Balipadyami (30 Oct, a Saturday);
+    // in 2026 the company moved a Sunday Diwali day to the Monday, so it may give 29 Oct
+    // instead. Replace with the company calendar once 2027 is published on the intranet.
+    '2027-01-01': 'New Year', '2027-01-15': 'Sankranthi',
+    '2027-01-26': 'Republic Day', '2027-04-07': 'Ugadi / Gudi Padwa',
+    '2027-05-01': 'May Day', '2027-05-17': 'Bakrid',
+    '2027-08-15': 'Independence Day', '2027-09-04': 'Varasiddhi Vinayaka Vrata',
+    '2027-10-02': 'Mahatma Gandhi Jayanti', '2027-10-10': 'Vijayadashami',
+    '2027-10-28': 'Diwali / Deepavali', '2027-10-30': 'Diwali / Deepavali',
+    '2027-11-01': 'Rajyotsava / Haryana Day', '2027-12-25': 'Christmas Day',
   },
 
   // ── MEXICO ────────────────────────────────────────────────────────────────

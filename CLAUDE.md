@@ -548,8 +548,9 @@ Browser (React SPA)
   (supplied by the user): a holiday on a Saturday is listed as its day off in lieu instead of the
   Saturday (1 May → 30 Apr, 25 Dec → 23 Dec, named "… (observed)"); never list both, or Rule 4 cuts
   that week's regular time twice. It also has the calendar's "observance" days for Sunday holidays
-  (14 Aug, 28 Dec) and Easter Sunday. Add later years from that calendar too. 2027 `IN` is still the
-  old generic list, marked provisional. `MX` = LFT Art. 74 federal rest days plus Nov 2 (Día de
+  (14 Aug, 28 Dec) and Easter Sunday. Add later years from that calendar too. 2027 `IN` is
+  provisional (on request): the 2026 company holidays with 2027 dates from Karnataka's 2027
+  government list; replace it with the company calendar once that is published. `MX` = LFT Art. 74 federal rest days plus Nov 2 (Día de
   Muertos), Dec 12 (Day of the Virgin of Guadalupe, a UL holiday, from 2026), Dec 24 (Christmas Eve)
   and Dec 31 (New Year's Eve), company days off. **From 2027 `MX` is the company's Mexico calendar**
   (supplied by the user), which also has Holy Thursday, Good Friday, Mother's Day (10 May) and 15 Sep;
