@@ -30,13 +30,20 @@ export const HOLIDAYS = {
     '2026-08-15': 'Assumption', '2026-11-01': 'All Saints Day',
     '2026-11-11': 'Independence Day', '2026-12-24': 'Christmas Eve', '2026-12-25': 'Christmas Day',
     '2026-12-26': 'Second Christmas Day',
-    // 2027
+    // 2027 — company calendar (intranet "Holiday Calendar" → PL, on request, Dec 2026).
+    // Holidays on a Saturday are replaced by the company's day off in lieu, so the
+    // Saturday itself is NOT listed: 1 May (Sat) → 30 Apr, 25 Dec (Sat) → 23 Dec. Listing
+    // both would cut the regular week twice (holidays Mon–Sat each take 8h off).
+    // 14 Aug (Sat) and 28 Dec (Tue) are the calendar's "observance" days for the Sunday
+    // holidays 15 Aug and 26 Dec.
     '2027-01-01': 'New Year', '2027-01-06': 'Epiphany',
-    '2027-03-29': 'Easter Monday', '2027-05-01': 'Labour Day',
-    '2027-05-03': 'Constitution Day', '2027-05-27': 'Corpus Christi',
+    '2027-03-28': 'Easter Sunday', '2027-03-29': 'Easter Monday',
+    '2027-04-30': 'Labour Day (observed)', '2027-05-03': 'Constitution Day',
+    '2027-05-27': 'Corpus Christi', '2027-08-14': 'Assumption (observed)',
     '2027-08-15': 'Assumption', '2027-11-01': 'All Saints Day',
-    '2027-11-11': 'Independence Day', '2027-12-24': 'Christmas Eve', '2027-12-25': 'Christmas Day',
-    '2027-12-26': 'Second Christmas Day',
+    '2027-11-11': 'Independence Day', '2027-12-23': 'Christmas Day (observed)',
+    '2027-12-24': 'Christmas Eve', '2027-12-26': 'Second Christmas Day',
+    '2027-12-28': 'Second Christmas Day (observed)',
   },
 
   // ── INDIA ─────────────────────────────────────────────────────────────────
