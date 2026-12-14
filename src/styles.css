@@ -988,6 +988,79 @@ body.light .ws-chip { color: var(--accent); }
   .iv-rank-row { grid-template-columns: minmax(0, 1fr) 70px auto; }
 }
 
+/* ════════════════════════════════
+   PERSON INTERVIEW STATISTICS (PersonDetail.jsx → InterviewStatsModal, "📊 Statistics")
+   One fixed colour per interview type (--ivt-1 = 1:1 … --ivt-6 = team meeting, the order of
+   INTERVIEW_TYPES). Categorical palette checked for colour-blind separation on both themes'
+   card surfaces; light mode's lighter hues sit below 3:1, so every type is also named in text
+   (legend, type rows, the "Dates" list).
+   ════════════════════════════════ */
+.ivs { display: flex; flex-direction: column; gap: 14px;
+  --ivt-1: #338ced; --ivt-2: #e76624; --ivt-3: #00a888; --ivt-4: #d28e05; --ivt-5: #e24d8b; --ivt-6: #0aac23; --ivt-other: #6b7280; }
+body.light .ivs { --ivt-1: #257de0; --ivt-2: #f47230; --ivt-3: #00b894; --ivt-4: #f2a600; --ivt-5: #ee7fac; --ivt-6: #008a17; --ivt-other: #9aa1ad; }
+.modal.ivs-modal { padding: 22px 24px; }
+.ivs .stat-card .value { font-size: 24px; }
+.ivs-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+
+/* By type */
+.ivs-type-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 72px; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid var(--border); }
+.ivs-type-row:nth-child(2) { border-top: none; }
+.ivs-type-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; font-weight: 600; }
+.ivs-type-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ivs-type-track { height: 8px; background: var(--border); border-radius: 100px; overflow: hidden; }
+.ivs-type-bar { height: 100%; border-radius: 100px; min-width: 8px; }
+.ivs-type-num { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; font-size: 13.5px; }
+.ivs-type-num span { font-size: 12px; color: var(--text-faint); min-width: 32px; text-align: right; }
+
+/* Per month — stacked columns, plain flex, no chart library */
+.ivs-chart-head { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.ivs-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-dim); }
+.ivs-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.ivs-chart-wrap { position: relative; }
+.ivs-chart-scroll { overflow-x: auto; overflow-y: hidden; }
+.ivs-chart { display: flex; align-items: stretch; gap: 2px; height: 170px; }
+.ivs-col { flex: 1 1 0; min-width: 20px; display: flex; flex-direction: column; align-items: center; padding: 0; background: none; border: none; border-radius: 6px; color: inherit; font: inherit; cursor: pointer; }
+.ivs-col:hover, .ivs-col.active { background: var(--accent-soft); }
+.ivs-col:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ivs-col-count { height: 16px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.ivs-col-track { flex: 1; width: 100%; max-width: 24px; display: flex; align-items: flex-end; }
+/* column-reverse: the first type (1:1) sits on the baseline; 2px gaps in the surface colour between
+   segments; only the top end is rounded */
+.ivs-stack { width: 100%; display: flex; flex-direction: column-reverse; gap: 2px; border-radius: 4px 4px 0 0; overflow: hidden; }
+.ivs-seg { flex: 1 1 0; min-height: 3px; }
+.ivs-empty { width: 100%; height: 2px; background: var(--border); }
+.ivs-col-label { height: 30px; padding-top: 4px; display: flex; flex-direction: column; align-items: center; font-size: 10.5px; line-height: 1.25; color: var(--text-faint); white-space: nowrap; }
+.ivs-col-label.now { color: var(--text-dim); font-weight: 600; }
+.ivs-col-year { font-size: 9.5px; }
+.ivs-tip { position: absolute; top: 0; transform: translate(-50%, calc(-100% - 6px)); width: 220px; z-index: 2; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.3); font-size: 12.5px; pointer-events: auto; }
+body.light .ivs-tip { box-shadow: 0 6px 24px rgba(0,0,0,0.12); }
+.ivs-tip-title { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; margin-bottom: 6px; }
+.ivs-tip-title span { font-weight: 500; color: var(--text-dim); }
+.ivs-tip-row { display: flex; gap: 8px; padding-top: 6px; }
+.ivs-tip-row .ivs-swatch { margin-top: 3px; }
+.ivs-tip-type { color: var(--text); }
+.ivs-tip-dates { color: var(--text-dim); font-size: 12px; }
+
+/* Dates per type — also the chart's table view */
+.ivs-dates + .ivs-dates { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.ivs-dates-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; margin-bottom: 8px; }
+.ivs-dates-count { font-size: 12px; font-weight: 500; color: var(--text-faint); }
+.ivs-date-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ivs-date { font: inherit; font-size: 12px; color: var(--text-dim); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
+.ivs-date:hover, .ivs-date:focus-visible { border-color: var(--accent); color: var(--text); outline: none; }
+.ivs-date.more { color: var(--accent); }
+.ivs-note { font-size: 12px; color: var(--text-faint); }
+
+@media (max-width: 760px) {
+  .modal.ivs-modal { padding: 18px 16px; }
+  .ivs .grid.ivs-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ivs-cards .stat-card { padding: 10px; }
+  .ivs .stat-card .value { font-size: 19px; }
+  .ivs .stat-card .label, .ivs .stat-card .sub { font-size: 11px; }
+  .ivs-chart { height: 140px; }
+  .ivs-type-row { grid-template-columns: minmax(0, 1fr) 60px 64px; gap: 8px; }
+}
+
 /* Settings → 🔌 Connections (ConnectionsCard): one row per external service */
 .conn-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .conn-row { display: grid; grid-template-columns: 14px 1fr auto; align-items: start; gap: 12px; padding: 10px 14px; }

@@ -495,6 +495,20 @@ Browser (React SPA)
   under "Fewest"; externals and non-active reports count toward the totals and chart only.
   Future-dated entries are excluded (scheduled, not conducted). Date math is split-string + local
   `Date`, same as `cadence.js`.
+  **Per person (on request):** "📊 Statistics", left of "+ Add interview" on `PersonDetail.jsx`, opens
+  the page-local `InterviewStatsModal` (`DraggableModal`, `closeButton`), derived from that person's
+  interviews by the pure `computePersonStats(interviews, today)` — nothing stored. Shows total
+  (since + Ø days between), last interview, face-to-face share; "By type" bars (count + %); "Per
+  month" stacked columns from the first interview's month to now (empty months included, scrolls
+  sideways on long histories, hover/tap/focus a month for a tooltip with each type's dates); and
+  "Dates" — every date per type, newest first (24 shown, "+ N more"). A date chip closes the modal
+  and expands that interview in the list. Future-dated and undated entries are only counted in a
+  note. Each type has a **fixed** colour (`--ivt-1` = 1:1 … `--ivt-6` = team meeting, the
+  `INTERVIEW_TYPES` order; unknown types `--ivt-other`), separate dark/light steps under `.ivs` /
+  `body.light .ivs` in `styles.css`; the set was checked for colour-blind separation on both card
+  surfaces — keep the order if you change them. Light-mode hues are below 3:1 contrast, which is
+  why every type is also named in text. Styles `.ivs*`; on phones the three stat cards stay in one
+  row.
 - **Collapsible Dashboard sections**: every section (24/7 on duty, Follow-ups due soon, Anniversaries &
   birthdays, Upcoming national holidays, 1:1s overdue, Conversation topics, Recent conversations) renders
   through `Dashboard.jsx`'s `Section` (`id`, `title`, optional `meta` inside the header button, `right` for
@@ -1051,7 +1065,8 @@ src/
                        interview `date`, not storage order; same day → latest `createdAt` first)
     DirectReports.jsx  Team roster CRUD, grouped by team, plus the archive view; also exports `Avatar`,
                        `ReportForm`, `StatusBadge`
-    PersonDetail.jsx   Per-person profile + interview history + AI follow-up topics
+    PersonDetail.jsx   Per-person profile + interview history + AI follow-up topics, plus the
+                       "📊 Statistics" modal (interviews by type, per month, every date)
     Interviews.jsx     1:1 / skip-level / hiring / exit / performance / team-meeting log,
                        plus the statistics panel (weekly chart, most/fewest interviews)
     FollowUps.jsx      Action-item tracker, optional person link (dropdown sorted A–Z by

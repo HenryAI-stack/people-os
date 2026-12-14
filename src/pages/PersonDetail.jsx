@@ -45,6 +45,287 @@ function getNextAnniversary(startDateStr) {
   return { years, ord, days, label }
 }
 
+// ── Interview statistics (the "📊 Statistics" button) ────────────────────────
+// Derived from this person's interviews only, nothing stored. Future-dated entries are scheduled,
+// not conducted, so they're left out like on the Interviews page's statistics panel; undated ones
+// can't go on a timeline. Both only show up in a note. Date math splits the 'YYYY-MM-DD' string and
+// builds local Dates (same as cadence.js), never ISO-string parsing.
+const TYPE_ORDER  = Object.keys(INTERVIEW_TYPES)
+const MONTH_ABBR  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+const MONTH_FULL  = ['January','February','March','April','May','June','July','August','September','October','November','December']
+const STATS_DATES_SHOWN = 24   // date chips per type before "Show all"
+
+function parseYmd(str) {
+  const [y, m, d] = (str || '').split('-').map(Number)
+  return y && m && d ? new Date(y, m - 1, d) : null
+}
+function daysBetween(a, b) { return Math.round((b - a) / 86400000) }  // round: a DST change shifts by 1h
+function fmtDay(str, withYear = true) {
+  const d = parseYmd(str)
+  return d ? `${d.getDate()} ${MONTH_ABBR[d.getMonth()]}${withYear ? ` ${d.getFullYear()}` : ''}` : str
+}
+// Colour slot per type, fixed (never by rank): 1:1 = 1 … team meeting = 6; unknown types share a grey.
+function typeSlot(type) { const i = TYPE_ORDER.indexOf(type); return i === -1 ? 'other' : i + 1 }
+function typeColor(type) { return `var(--ivt-${typeSlot(type)})` }
+function typeLabel(type) { return INTERVIEW_TYPES[type] || type || 'Other' }
+
+export function computePersonStats(interviews, today) {
+  const valid     = interviews.filter((iv) => parseYmd(iv.date))
+  const undated   = interviews.length - valid.length
+  const scheduled = valid.filter((iv) => iv.date > today).length
+  const done      = valid.filter((iv) => iv.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || '').localeCompare(b.createdAt || ''))
+
+  const order = (t) => { const i = TYPE_ORDER.indexOf(t); return i === -1 ? 99 : i }
+  const byType = new Map()
+  for (const iv of done) {
+    const t = iv.type || 'other'
+    if (!byType.has(t)) byType.set(t, [])
+    byType.get(t).push(iv)
+  }
+  const types = [...byType.keys()].sort((a, b) => order(a) - order(b) || a.localeCompare(b))
+  const typeRows = types.map((t) => {
+    const items = [...byType.get(t)].reverse()   // newest first
+    return { type: t, count: items.length, share: items.length / (done.length || 1), items }
+  })
+
+  // One bucket per month, from the first interview's month to this month (empty months included).
+  const months = []
+  if (done.length) {
+    const [fy, fm] = done[0].date.split('-').map(Number)
+    const [ty, tm] = today.split('-').map(Number)
+    for (let y = fy, m = fm; y < ty || (y === ty && m <= tm); m === 12 ? (y++, m = 1) : m++) {
+      months.push({ key: `${y}-${String(m).padStart(2, '0')}`, y, m, total: 0, byType: new Map() })
+    }
+    const idx = new Map(months.map((b, i) => [b.key, i]))
+    for (const iv of done) {
+      const b = months[idx.get(iv.date.slice(0, 7))]
+      if (!b) continue
+      const t = iv.type || 'other'
+      b.total++
+      if (!b.byType.has(t)) b.byType.set(t, [])
+      b.byType.get(t).push(iv)
+    }
+  }
+
+  const first = done[0] || null
+  const last  = done[done.length - 1] || null
+  const todayD = parseYmd(today)
+  return {
+    total: done.length,
+    first, last,
+    lastDaysAgo: last ? daysBetween(parseYmd(last.date), todayD) : null,
+    avgGap: done.length >= 2 ? daysBetween(parseYmd(first.date), parseYmd(last.date)) / (done.length - 1) : null,
+    faceToFace: done.filter((iv) => iv.faceToFace).length,
+    typeRows,
+    maxType: Math.max(0, ...typeRows.map((r) => r.count)),
+    months,
+    maxMonth: Math.max(1, ...months.map((b) => b.total)),
+    scheduled, undated,
+  }
+}
+
+function daysAgoLabel(n) { return n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago` }
+
+function InterviewStatsModal({ person, interviews, onClose, onOpenInterview }) {
+  const today = todayDate()
+  const stats = useMemo(() => computePersonStats(interviews, today), [interviews, today])
+  const [tip,     setTip]     = useState(null)   // { i, x } — hovered / tapped month column
+  const [showAll, setShowAll] = useState({})     // { [type]: true } — all date chips shown
+  const wrapRef   = useRef(null)
+  const scrollRef = useRef(null)
+
+  // Long histories scroll sideways; start at the most recent months.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollLeft = el.scrollWidth
+  }, [stats.months.length])
+
+  function showTip(i, el) {
+    const wrap = wrapRef.current?.getBoundingClientRect()
+    const col  = el.getBoundingClientRect()
+    if (wrap) setTip({ i, x: col.left + col.width / 2 - wrap.left })
+  }
+
+  const n = stats.months.length
+  const labelEvery = Math.max(1, Math.ceil(n / 12))
+  const showCounts = n <= 24
+  // Year under the first labelled month and wherever the labelled year changes.
+  let prevYear = null
+  const axis = stats.months.map((b, i) => {
+    const label = (n - 1 - i) % labelEvery === 0
+    const showYear = label && b.y !== prevYear
+    if (label) prevYear = b.y
+    return { label, showYear }
+  })
+  const tipMonth = tip ? stats.months[tip.i] : null
+  const chartTypes = stats.typeRows.map((r) => r.type)
+
+  return (
+    <DraggableModal title={`Interview statistics - ${person.name}`} onClose={onClose} maxWidth={760} className="ivs-modal" closeButton>
+      <div className="ivs">
+        {stats.total === 0 ? (
+          <div className="empty-state" style={{ padding:'28px 20px' }}>
+            <div style={{ fontSize:13, color:'var(--text-faint)' }}>No interviews conducted with {person.name} yet.</div>
+          </div>
+        ) : (
+          <>
+            <div className="grid cols-3 ivs-cards">
+              <div className="card stat-card">
+                <div className="label">Interviews</div>
+                <div className="value">{stats.total}</div>
+                <div className="sub">
+                  since {fmtDay(stats.first.date)}
+                  {stats.avgGap != null && ` · Ø every ${Math.max(1, Math.round(stats.avgGap))} day${Math.round(stats.avgGap) === 1 ? '' : 's'}`}
+                </div>
+              </div>
+              <div className="card stat-card">
+                <div className="label">Last interview</div>
+                <div className="value">{fmtDay(stats.last.date, false)}</div>
+                <div className="sub">{daysAgoLabel(stats.lastDaysAgo)} · {typeLabel(stats.last.type)}</div>
+              </div>
+              <div className="card stat-card">
+                <div className="label">Face-to-face</div>
+                <div className="value">{stats.faceToFace}</div>
+                <div className="sub">{Math.round((stats.faceToFace / stats.total) * 100)}% of all interviews</div>
+              </div>
+            </div>
+
+            {/* How many of each type */}
+            <div className="card">
+              <div className="iv-card-title">By type</div>
+              {stats.typeRows.map((r) => (
+                <div className="ivs-type-row" key={r.type}>
+                  <div className="ivs-type-name">
+                    <span className="ivs-swatch" style={{ background: typeColor(r.type) }} />
+                    <span>{typeLabel(r.type)}</span>
+                  </div>
+                  <div className="ivs-type-track">
+                    <div className="ivs-type-bar" style={{ width: `${(r.count / stats.maxType) * 100}%`, background: typeColor(r.type) }} />
+                  </div>
+                  <div className="ivs-type-num"><strong>{r.count}</strong><span>{Math.round(r.share * 100)}%</span></div>
+                </div>
+              ))}
+            </div>
+
+            {/* Per month, stacked by type */}
+            <div className="card">
+              <div className="ivs-chart-head">
+                <div className="iv-card-title" style={{ margin:0 }}>Per month</div>
+                {chartTypes.length > 1 && (
+                  <div className="ivs-legend">
+                    {chartTypes.map((t) => (
+                      <span key={t}><span className="ivs-swatch" style={{ background: typeColor(t) }} />{typeLabel(t)}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="ivs-chart-wrap" ref={wrapRef} onMouseLeave={() => setTip(null)}>
+                <div className="ivs-chart-scroll" ref={scrollRef} onScroll={() => tip && setTip(null)}>
+                  <div className="ivs-chart" style={{ minWidth: n * 22 }} role="img"
+                    aria-label={`Interviews per month with ${person.name}, ${fmtDay(stats.first.date)} to today`}>
+                    {stats.months.map((b, i) => {
+                      const isNow = i === n - 1
+                      const { label, showYear } = axis[i]
+                      return (
+                        <button type="button" key={b.key}
+                          className={`ivs-col${tip?.i === i ? ' active' : ''}`}
+                          aria-label={`${MONTH_FULL[b.m - 1]} ${b.y}: ${b.total} interview${b.total === 1 ? '' : 's'}`}
+                          onPointerEnter={(e) => e.pointerType === 'mouse' && showTip(i, e.currentTarget)}
+                          onFocus={(e) => showTip(i, e.currentTarget)}
+                          onBlur={() => setTip(null)}
+                          onClick={(e) => showTip(i, e.currentTarget)}>
+                          <span className="ivs-col-count">{showCounts && b.total > 0 ? b.total : ''}</span>
+                          <span className="ivs-col-track">
+                            {b.total > 0
+                              ? (
+                                <span className="ivs-stack" style={{ height: `${(b.total / stats.maxMonth) * 100}%` }}>
+                                  {chartTypes.filter((t) => b.byType.has(t)).map((t) => (
+                                    <span key={t} className="ivs-seg" style={{ flexGrow: b.byType.get(t).length, background: typeColor(t) }} />
+                                  ))}
+                                </span>
+                              )
+                              : <span className="ivs-empty" />}
+                          </span>
+                          <span className={`ivs-col-label${isNow ? ' now' : ''}`}>
+                            {label ? MONTH_ABBR[b.m - 1] : ''}
+                            <span className="ivs-col-year">{showYear ? `'${String(b.y).slice(2)}` : ''}</span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                {tipMonth && (
+                  <div className="ivs-tip" style={{ left: `clamp(110px, ${tip.x}px, calc(100% - 110px))` }} onClick={() => setTip(null)}>
+                    <div className="ivs-tip-title">
+                      {MONTH_FULL[tipMonth.m - 1]} {tipMonth.y}
+                      <span>{tipMonth.total} interview{tipMonth.total === 1 ? '' : 's'}</span>
+                    </div>
+                    {chartTypes.filter((t) => tipMonth.byType.has(t)).map((t) => (
+                      <div className="ivs-tip-row" key={t}>
+                        <span className="ivs-swatch" style={{ background: typeColor(t) }} />
+                        <div>
+                          <div className="ivs-tip-type">{typeLabel(t)} <strong>{tipMonth.byType.get(t).length}</strong></div>
+                          <div className="ivs-tip-dates">{tipMonth.byType.get(t).map((iv) => fmtDay(iv.date, false)).join(', ')}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="iv-chart-foot">Hover or tap a month to see its dates.</div>
+            </div>
+
+            {/* Every date, per type */}
+            <div className="card">
+              <div className="iv-card-title">Dates</div>
+              {stats.typeRows.map((r) => {
+                const all = showAll[r.type] || r.items.length <= STATS_DATES_SHOWN + 4
+                const items = all ? r.items : r.items.slice(0, STATS_DATES_SHOWN)
+                return (
+                  <div className="ivs-dates" key={r.type}>
+                    <div className="ivs-dates-head">
+                      <span className="ivs-swatch" style={{ background: typeColor(r.type) }} />
+                      {typeLabel(r.type)}
+                      <span className="ivs-dates-count">{r.count}</span>
+                    </div>
+                    <div className="ivs-date-list">
+                      {items.map((iv) => (
+                        <button type="button" key={iv.id} className="ivs-date" title={`${iv.title || '(untitled)'} — open`}
+                          onClick={() => onOpenInterview(iv.id)}>
+                          {fmtDay(iv.date)}{iv.faceToFace && <span title="Face-to-face meeting"> 🤝</span>}
+                        </button>
+                      ))}
+                      {!all && (
+                        <button type="button" className="ivs-date more" onClick={() => setShowAll((s) => ({ ...s, [r.type]: true }))}>
+                          + {r.items.length - items.length} more
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </>
+        )}
+
+        {(stats.scheduled > 0 || stats.undated > 0) && (
+          <div className="ivs-note">
+            Not counted: {[
+              stats.scheduled > 0 && `${stats.scheduled} scheduled (future date)`,
+              stats.undated > 0 && `${stats.undated} without a date`,
+            ].filter(Boolean).join(' · ')}
+          </div>
+        )}
+      </div>
+      <div className="modal-actions">
+        <button className="btn ghost" onClick={onClose}>Close</button>
+      </div>
+    </DraggableModal>
+  )
+}
+
 // ── AI summary ───────────────────────────────────────────────────────────────
 async function generateAISummary(person, interviews) {
   if (interviews.length === 0) throw new Error('No interviews to summarise yet.')
@@ -101,6 +382,7 @@ export default function PersonDetail() {
   const [error,          setError]          = useState('')
   const [expanded,       setExpanded]       = useState(null)
   const [addingIv,       setAddingIv]       = useState(false)
+  const [showStats,      setShowStats]      = useState(false)
   const [editingIv,      setEditingIv]      = useState(null)
   const [confirmDel,     setConfirmDel]     = useState(null)
   const [editingProfile, setEditingProfile] = useState(false)
@@ -143,6 +425,14 @@ export default function PersonDetail() {
       document.getElementById(`iv-${expandId}`)?.scrollIntoView({ behavior:'smooth', block:'center' })
     }, 150)
   }, [location.state, interviews])
+
+  // From a date in the Statistics modal: close it and open that interview in the list below.
+  function openInterviewFromStats(ivId) {
+    setShowStats(false); setExpanded(ivId)
+    setTimeout(() => {
+      document.getElementById(`iv-${ivId}`)?.scrollIntoView({ behavior:'smooth', block:'center' })
+    }, 150)
+  }
 
   async function handleSaveInterview(record) {
     await interviewsStore.upsert({ ...record, person:person.name, personId:person.id })
@@ -319,9 +609,12 @@ export default function PersonDetail() {
       )}
 
       {/* Interviews */}
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12 }}>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:10, marginBottom:12 }}>
         <div className="section-title" style={{ margin:0 }}>🗣️ Interviews & 1:1s ({interviews.length})</div>
-        <button className="btn primary" style={{ fontSize:13, padding:'7px 14px' }} onClick={() => setAddingIv(true)}>+ Add interview</button>
+        <div style={{ display:'flex', gap:8 }}>
+          <button className="btn" style={{ fontSize:13, padding:'7px 14px' }} onClick={() => setShowStats(true)} title="How many interviews of which type, and when">📊 Statistics</button>
+          <button className="btn primary" style={{ fontSize:13, padding:'7px 14px' }} onClick={() => setAddingIv(true)}>+ Add interview</button>
+        </div>
       </div>
       {interviews.length === 0 && <div className="empty-state" style={{ padding:'28px 20px' }}><div style={{ fontSize:13, color:'var(--text-faint)' }}>No interviews logged yet for {person.name}.</div></div>}
       <div className="list" style={{ marginBottom:40 }}>
@@ -365,6 +658,9 @@ export default function PersonDetail() {
       {editingLeave && (
         <LeaveModal key={person.id} person={person} onClose={() => setEditingLeave(false)} onSaved={() => load()} />
       )}
+
+      {/* Interview statistics modal */}
+      {showStats && <InterviewStatsModal person={person} interviews={interviews} onClose={() => setShowStats(false)} onOpenInterview={openInterviewFromStats} />}
 
       {/* Add interview modal */}
       {addingIv && <InterviewForm key="new" initial={{ ...EMPTY_INTERVIEW, person:person.name, date:todayDate() }} title={`Log interview - ${person.name}`} previousInterviews={interviews} personName={person.name} onCancel={() => setAddingIv(false)} onSave={handleSaveInterview} />}
