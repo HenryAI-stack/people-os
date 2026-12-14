@@ -162,7 +162,7 @@ function InterviewStatsModal({ person, interviews, onClose, onOpenInterview }) {
   const chartTypes = stats.typeRows.map((r) => r.type)
 
   return (
-    <DraggableModal title={`Interview statistics - ${person.name}`} onClose={onClose} maxWidth={760} className="ivs-modal" closeButton>
+    <DraggableModal title={`Interview statistics - ${person.name}`} onClose={onClose} maxWidth={760} className="ivs-modal">
       <div className="ivs">
         {stats.total === 0 ? (
           <div className="empty-state" style={{ padding:'28px 20px' }}>
@@ -320,7 +320,7 @@ function InterviewStatsModal({ person, interviews, onClose, onOpenInterview }) {
         )}
       </div>
       <div className="modal-actions">
-        <button className="btn ghost" onClick={onClose}>Close</button>
+        <button className="btn primary" onClick={onClose}>Close</button>
       </div>
     </DraggableModal>
   )

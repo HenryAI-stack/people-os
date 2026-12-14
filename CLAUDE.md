@@ -496,7 +496,8 @@ Browser (React SPA)
   Future-dated entries are excluded (scheduled, not conducted). Date math is split-string + local
   `Date`, same as `cadence.js`.
   **Per person (on request):** "📊 Statistics", left of "+ Add interview" on `PersonDetail.jsx`, opens
-  the page-local `InterviewStatsModal` (`DraggableModal`, `closeButton`), derived from that person's
+  the page-local `InterviewStatsModal` (`DraggableModal`; on request only one orange "Close" at the bottom, no
+  title-bar `closeButton`), derived from that person's
   interviews by the pure `computePersonStats(interviews, today)` — nothing stored. Shows total
   (since + Ø days between), last interview, face-to-face share; "By type" bars (count + %); "Per
   month" stacked columns from the first interview's month to now (empty months included, scrolls
